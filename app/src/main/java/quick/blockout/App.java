@@ -48,6 +48,18 @@ public class App {
         spriteExporter(128, eightDirections(30)).export(carMesh, outDir.resolve("car_sprites"));
         System.out.println("car:   " + carMesh);
 
+        Solid cart = buildCart();
+        Mesh cartMesh = builder.build(cart);
+        exporter.export(cartMesh, outDir.resolve("cart.obj"));
+        spriteExporter(64, eightDirections(45)).export(cartMesh, outDir.resolve("cart_sprites"));
+        System.out.println("cart:  " + cartMesh);
+
+        Solid bus = buildBus();
+        Mesh busMesh = builder.build(bus);
+        exporter.export(busMesh, outDir.resolve("bus.obj"));
+        spriteExporter(256, eightDirections(30)).export(busMesh, outDir.resolve("bus_sprites"));
+        System.out.println("bus:   " + busMesh);
+
         System.out.println("written to " + outDir.toAbsolutePath());
     }
 
@@ -95,6 +107,12 @@ public class App {
         double cabinCenterZ = -0.2;          // cabin sits a little behind the middle
         double cabinTopShiftZ = -0.25;       // roof pushed back: long windshield, steep rear
         double overlap = 0.02;               // so the cabin and body join in the union
+        double hubRadius = 0.15;
+        double hubThickness = 0.04;          // centered on the tire's outer face, so half sticks out
+
+        Color paint = new Color(176, 150, 72);   // dull yellow body and cabin
+        Color silver = new Color(190, 192, 200); // hubcaps, and inside the wheel arches (the cutter's color)
+        Color tire = new Color(30, 30, 32);
 
         int wheelSegments = 12;
         // A polygon wheel has a flat side at the bottom, which is closer to the axle than
@@ -102,7 +120,9 @@ public class App {
         double axleY = wheelRadius * Math.cos(Math.PI / wheelSegments);
 
         double bodyTop = bodyBottom + bodyHeight;
-        Solid car = new Box(width, bodyHeight, length).translated(0, bodyBottom + bodyHeight / 2, 0);
+        Solid car = new Box(width, bodyHeight, length)
+                .translated(0, bodyBottom + bodyHeight / 2, 0)
+                .withColor(paint);
 
         double wheelX = width / 2 - wheelInset - wheelWidth / 2;
         double archX = width / 2 - archDepth / 2 + 0.05; // pokes out past the side to cut cleanly
@@ -110,23 +130,235 @@ public class App {
             double axleZ = sz * wheelBase / 2;
             for (int sx : new int[] {-1, 1}) {
                 car = car.subtract(new Cylinder(archRadius, archDepth + 0.1, 16, Axis.X)
-                        .translated(sx * archX, axleY, axleZ));
+                        .translated(sx * archX, axleY, axleZ)
+                        .withColor(silver));
             }
         }
 
         Frustum cabin = new Frustum(cabinBottomWidth, cabinBottomDepth, cabinTopWidth, cabinTopDepth,
                 cabinHeight)
                 .withTopOffset(0, cabinTopShiftZ)
-                .translated(0, bodyTop - overlap + cabinHeight / 2, cabinCenterZ);
+                .translated(0, bodyTop - overlap + cabinHeight / 2, cabinCenterZ)
+                .withColor(paint);
         car = car.union(cabin);
 
         for (int sz : new int[] {-1, 1}) {
             for (int sx : new int[] {-1, 1}) {
                 car = car.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments, Axis.X)
-                        .translated(sx * wheelX, axleY, sz * wheelBase / 2));
+                        .translated(sx * wheelX, axleY, sz * wheelBase / 2)
+                        .withColor(tire));
+                // Hubcap: a thin disc in the middle of the tire's outer face.
+                double hubX = wheelX + wheelWidth / 2;
+                car = car.union(new Cylinder(hubRadius, hubThickness, wheelSegments, Axis.X)
+                        .translated(sx * hubX, axleY, sz * wheelBase / 2)
+                        .withColor(silver));
             }
         }
         return car;
+    }
+
+    /**
+     * A shopping cart standing on y = 0, facing +z (the handle at the back, -z), in meters:
+     * a hollow basket that flares out toward the top and whose rim slopes down to the
+     * front, on a frame with a lower tray, two back uprights joined by a handle, and four
+     * small wheels. The basket is a plain shell, not a wire mesh.
+     */
+    static Solid buildCart() {
+        double basketBottomY = 0.5;
+        double basketHeight = 0.5;           // at the back
+        double basketFrontHeight = 0.32;     // the rim slopes down to this at the front
+        double basketBottomWidth = 0.45;     // along x
+        double basketBottomDepth = 0.65;     // along z
+        double basketTopWidth = 0.55;
+        double basketTopDepth = 0.9;
+        double wall = 0.04;
+        double trayY = 0.14;                 // center of the lower tray
+        double trayThickness = 0.04;
+        double tube = 0.03;                  // frame tube size
+        double uprightZ = -0.48;             // just behind the basket's back rim
+        double handleY = 1.05;
+        double handleRadius = 0.02;
+        double wheelRadius = 0.06;
+        double wheelWidth = 0.03;
+        double wheelX = 0.2;
+        double wheelZ = 0.35;
+
+        Color plastic = new Color(190, 60, 50);   // red basket and handle
+        Color metal = new Color(180, 185, 190);   // frame
+        Color tire = new Color(30, 30, 32);
+
+        // Basket: a frustum, hollowed by a smaller one with the same flare, then cut by
+        // a slanted wedge so the rim runs from the back's full height down to the front.
+        double bw = basketBottomWidth;
+        double bd = basketBottomDepth;
+        double tw = basketTopWidth;
+        double td = basketTopDepth;
+        double h = basketHeight;
+        Solid cart = new Frustum(bw, bd, tw, td, h)
+                .translated(0, basketBottomY + h / 2, 0)
+                .withColor(plastic);
+
+        double poke = 0.1; // the hollow pokes out of the top to cut cleanly
+        double innerHeight = h - wall + poke;
+        double t0 = wall / h;            // where the hollow starts, as a fraction of the height
+        double t1 = (h + poke) / h;      // where it ends
+        cart = cart.subtract(new Frustum(
+                lerp(bw, tw, t0) - 2 * wall, lerp(bd, td, t0) - 2 * wall,
+                lerp(bw, tw, t1) - 2 * wall, lerp(bd, td, t1) - 2 * wall,
+                innerHeight)
+                .translated(0, basketBottomY + wall + innerHeight / 2, 0)
+                .withColor(plastic));
+
+        // The wedge: its slanted underside passes through (front rim, frontTop) and
+        // (back rim, backTop), with a margin past both ends; a vertical face at the front.
+        double margin = 0.1;
+        double frontTop = basketBottomY + basketFrontHeight;
+        double slope = (h - basketFrontHeight) / td;
+        double cutDepth = td + 4 * margin;
+        double cutHeight = slope * (td + 2 * margin);
+        double cutBottomZ = td / 2 + margin;
+        cart = cart.subtract(new Frustum(tw + 0.2, 2 * margin, tw + 0.2, cutDepth, cutHeight)
+                .withTopOffset(0, -cutBottomZ)
+                .translated(0, frontTop + cutHeight / 2, cutBottomZ)
+                .withColor(plastic));
+
+        // Frame: a lower tray, two front posts up to the basket, two back uprights up to
+        // the handle.
+        double trayTop = trayY + trayThickness / 2;
+        double trayBack = uprightZ - tube / 2;           // under the uprights
+        double trayFront = wheelZ + wheelRadius;          // over the front wheels
+        double trayDepth = trayFront - trayBack;
+        double trayCenterZ = (trayFront + trayBack) / 2;
+        cart = cart.union(new Box(2 * wheelX + tube, trayThickness, trayDepth)
+                .translated(0, trayY, trayCenterZ)
+                .withColor(metal));
+        double postHeight = basketBottomY - trayTop + 0.01; // reaches into the basket floor
+        double uprightHeight = handleY - trayTop;
+        for (int sx : new int[] {-1, 1}) {
+            cart = cart.union(new Box(tube, postHeight, tube)
+                    .translated(sx * wheelX, trayTop + postHeight / 2, bd / 2 - 0.1)
+                    .withColor(metal));
+            cart = cart.union(new Box(tube, uprightHeight, tube)
+                    .translated(sx * wheelX, trayTop + uprightHeight / 2, uprightZ)
+                    .withColor(metal));
+        }
+        cart = cart.union(new Cylinder(handleRadius, 2 * wheelX + 0.15, 8, Axis.X)
+                .translated(0, handleY, uprightZ)
+                .withColor(plastic));
+
+        // Wheels touch the underside of the tray; the flat bottom side sits on y = 0.
+        int wheelSegments = 8;
+        double axleY = wheelRadius * Math.cos(Math.PI / wheelSegments);
+        for (int sz : new int[] {-1, 1}) {
+            for (int sx : new int[] {-1, 1}) {
+                cart = cart.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments, Axis.X)
+                        .translated(sx * wheelX, axleY, sz * wheelZ)
+                        .withColor(tire));
+            }
+        }
+        return cart;
+    }
+
+    private static double lerp(double a, double b, double t) {
+        return a + (b - a) * t;
+    }
+
+    /**
+     * A city bus standing on y = 0, facing +z, in meters: a long box body with four wheel
+     * arches, a row of side windows and a windshield set into it, a door on the right
+     * (+x) side behind the front wheels, a slightly tapered roof cap, and four wheels.
+     */
+    static Solid buildBus() {
+        double length = 10;                  // along z
+        double width = 2.5;                  // along x
+        double bodyBottom = 0.3;             // ground clearance
+        double bodyHeight = 2.8;
+        double roofHeight = 0.15;
+        double roofInset = 0.15;             // the roof top is this much narrower on each side
+        double wheelRadius = 0.5;
+        double wheelWidth = 0.3;
+        double wheelInset = 0.03;            // wheel outer face to body side
+        double frontAxleZ = 2.6;
+        double rearAxleZ = -2.8;
+        double archRadius = 0.58;
+        double archDepth = 0.5;
+        double windowBottom = 1.7;           // from the ground
+        double windowTop = 2.8;
+        double windowRecess = 0.06;          // how deep windows and door are set in
+        double windowLength = 1.3;
+        double windowGap = 0.2;              // pillar between windows
+        int windowCount = 5;
+        double windowsStartZ = 2.6;          // front edge of the first side window
+        double windshieldBottom = 1.4;
+        double windshieldMargin = 0.15;      // from the body sides
+        double doorWidth = 1.1;
+        double doorZ = 3.95;                 // center, between the front wheels and the windshield
+        double doorBottom = 0.45;
+        double overlap = 0.02;
+
+        Color paint = new Color(70, 120, 180);   // blue body and roof
+        Color glass = new Color(40, 50, 70);     // windows, windshield and door (the cutters' color)
+        Color arch = new Color(60, 60, 65);      // inside the wheel arches
+        Color tire = new Color(30, 30, 32);
+
+        int wheelSegments = 16;
+        double axleY = wheelRadius * Math.cos(Math.PI / wheelSegments);
+        double bodyTop = bodyBottom + bodyHeight;
+
+        Solid bus = new Box(width, bodyHeight, length)
+                .translated(0, bodyBottom + bodyHeight / 2, 0)
+                .withColor(paint);
+        bus = bus.union(new Frustum(width, length, width - 2 * roofInset, length - 2 * roofInset,
+                roofHeight)
+                .translated(0, bodyTop - overlap + roofHeight / 2, 0)
+                .withColor(paint));
+
+        // Wheel arches.
+        double archX = width / 2 - archDepth / 2 + 0.05;
+        for (double axleZ : new double[] {frontAxleZ, rearAxleZ}) {
+            for (int sx : new int[] {-1, 1}) {
+                bus = bus.subtract(new Cylinder(archRadius, archDepth + 0.1, 20, Axis.X)
+                        .translated(sx * archX, axleY, axleZ)
+                        .withColor(arch));
+            }
+        }
+
+        // Side windows: thin boxes that poke out of both sides and cut in windowRecess.
+        double windowHeight = windowTop - windowBottom;
+        double windowY = windowBottom + windowHeight / 2;
+        double cutX = width / 2 - windowRecess / 2 + 0.05;
+        for (int i = 0; i < windowCount; i++) {
+            double z = windowsStartZ - windowLength / 2 - i * (windowLength + windowGap);
+            for (int sx : new int[] {-1, 1}) {
+                bus = bus.subtract(new Box(windowRecess + 0.1, windowHeight, windowLength)
+                        .translated(sx * cutX, windowY, z)
+                        .withColor(glass));
+            }
+        }
+
+        // Windshield, set into the front face.
+        double windshieldHeight = windowTop - windshieldBottom;
+        bus = bus.subtract(new Box(width - 2 * windshieldMargin, windshieldHeight, windowRecess + 0.1)
+                .translated(0, windshieldBottom + windshieldHeight / 2,
+                        length / 2 - windowRecess / 2 + 0.05)
+                .withColor(glass));
+
+        // Door on the right side, from near the bottom up to the window line.
+        double doorHeight = windowTop - doorBottom;
+        bus = bus.subtract(new Box(windowRecess + 0.1, doorHeight, doorWidth)
+                .translated(cutX, doorBottom + doorHeight / 2, doorZ)
+                .withColor(glass));
+
+        // Wheels.
+        double wheelX = width / 2 - wheelInset - wheelWidth / 2;
+        for (double axleZ : new double[] {frontAxleZ, rearAxleZ}) {
+            for (int sx : new int[] {-1, 1}) {
+                bus = bus.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments, Axis.X)
+                        .translated(sx * wheelX, axleY, axleZ)
+                        .withColor(tire));
+            }
+        }
+        return bus;
     }
 
     /** A wall with a doorway cut out, plus a block on top. */

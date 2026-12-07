@@ -1,5 +1,6 @@
 package quick.blockout.solid;
 
+import java.awt.Color;
 import quick.blockout.mesh.Mesh;
 
 /**
@@ -29,7 +30,13 @@ public final class Frustum extends Primitive {
 
     public Frustum(double bottomWidth, double bottomDepth, double topWidth, double topDepth,
             double height, double topOffsetX, double topOffsetZ, Transform transform) {
-        super(transform);
+        this(bottomWidth, bottomDepth, topWidth, topDepth, height, topOffsetX, topOffsetZ,
+                transform, DEFAULT_COLOR);
+    }
+
+    private Frustum(double bottomWidth, double bottomDepth, double topWidth, double topDepth,
+            double height, double topOffsetX, double topOffsetZ, Transform transform, Color color) {
+        super(transform, color);
         if (!(bottomWidth > 0 && bottomDepth > 0) || !Double.isFinite(bottomWidth)
                 || !Double.isFinite(bottomDepth)) {
             throw new IllegalArgumentException("bottom sizes must be positive and finite");
@@ -83,13 +90,20 @@ public final class Frustum extends Primitive {
 
     /** A copy with the top shifted by (x, z) from the bottom's center. */
     public Frustum withTopOffset(double x, double z) {
-        return new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height, x, z, transform());
+        return new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height, x, z,
+                transform(), color());
     }
 
     /** A copy of this frustum moved by (dx, dy, dz). */
     public Frustum translated(double dx, double dy, double dz) {
         return new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height,
-                topOffsetX, topOffsetZ, transform().translate(dx, dy, dz));
+                topOffsetX, topOffsetZ, transform().translate(dx, dy, dz), color());
+    }
+
+    @Override
+    public Frustum withColor(Color color) {
+        return new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height,
+                topOffsetX, topOffsetZ, transform(), color);
     }
 
     @Override

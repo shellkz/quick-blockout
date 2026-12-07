@@ -52,7 +52,6 @@ public final class SpriteExporter implements Exporter {
 
     private static final double AMBIENT = 0.3;
     private static final double DIFFUSE = 0.7;
-    private static final double[] BASE_COLOR = {0.85, 0.80, 0.72};
     /** How far the light points down from horizontal, in degrees. */
     private static final double LIGHT_PITCH = 45;
 
@@ -225,10 +224,12 @@ public final class SpriteExporter implements Exporter {
 
         float[] positions = mesh.positions();
         float[] normals = mesh.normals();
+        float[] colors = mesh.colors();
         int vertexCount = mesh.vertexCount();
 
         // Project every vertex once: screen x/y in samples (y down), depth (larger is
-        // nearer the camera), and its Lambert brightness.
+        // nearer the camera), and its Lambert brightness, which scales the mesh's
+        // vertex colors.
         double[] sx = new double[vertexCount];
         double[] sy = new double[vertexCount];
         double[] depth = new double[vertexCount];
@@ -247,11 +248,11 @@ public final class SpriteExporter implements Exporter {
             light[v] = AMBIENT + DIFFUSE * lambert;
         }
 
-        // Per sample: nearest depth, its brightness and its world position.
+        // Per sample: nearest depth, its lit color (r, g, b), world position and normal.
         int sampleCount = samples * samples;
         double[] zBuffer = new double[sampleCount];
         Arrays.fill(zBuffer, Double.NEGATIVE_INFINITY);
-        double[] brightness = new double[sampleCount];
+        double[] lit = new double[sampleCount * 3];
         double[] world = new double[sampleCount * 3];
         double[] normal = new double[sampleCount * 3];
 
@@ -285,8 +286,11 @@ public final class SpriteExporter implements Exporter {
                     int index = py * samples + px;
                     if (z > zBuffer[index]) {
                         zBuffer[index] = z;
-                        brightness[index] = wa * light[a] + wb * light[b] + wc * light[c];
+                        double brightness = wa * light[a] + wb * light[b] + wc * light[c];
                         for (int k = 0; k < 3; k++) {
+                            double albedo = wa * colors[a * 3 + k]
+                                    + wb * colors[b * 3 + k] + wc * colors[c * 3 + k];
+                            lit[index * 3 + k] = albedo * brightness;
                             world[index * 3 + k] = wa * positions[a * 3 + k]
                                     + wb * positions[b * 3 + k] + wc * positions[c * 3 + k];
                             normal[index * 3 + k] = wa * normals[a * 3 + k]
@@ -299,7 +303,7 @@ public final class SpriteExporter implements Exporter {
         boolean[] edgeMask = edges.thickness() > 0
                 ? findEdges(zBuffer, world, normal, samples, 2 * bounds.radius() / samples)
                 : null;
-        return downsample(zBuffer, brightness, world, edgeMask, samples, bounds);
+        return downsample(zBuffer, lit, world, edgeMask, samples, bounds);
     }
 
     /**
@@ -431,7 +435,7 @@ public final class SpriteExporter implements Exporter {
      *
      * @param edgeMask samples painted in the edge color, or {@code null} for no edges
      */
-    private BufferedImage downsample(double[] zBuffer, double[] brightness, double[] world,
+    private BufferedImage downsample(double[] zBuffer, double[] lit, double[] world,
             boolean[] edgeMask, int samples, Bounds bounds) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         double[] color = new double[3];
@@ -445,7 +449,7 @@ public final class SpriteExporter implements Exporter {
                         boolean onModel = zBuffer[index] != Double.NEGATIVE_INFINITY;
                         boolean onEdge = edgeMask != null && edgeMask[index];
                         if (onModel) {
-                            shade(index, zBuffer, brightness, world, bounds, color);
+                            shade(index, zBuffer, lit, world, bounds, color);
                             if (onEdge) {
                                 double s = edges.strength();
                                 for (int ch = 0; ch < 3; ch++) {
@@ -486,11 +490,9 @@ public final class SpriteExporter implements Exporter {
     }
 
     /** Final color of one covered sample, written into {@code out}. */
-    private void shade(int index, double[] zBuffer, double[] brightness, double[] world,
+    private void shade(int index, double[] zBuffer, double[] lit, double[] world,
             Bounds bounds, double[] out) {
-        for (int ch = 0; ch < 3; ch++) {
-            out[ch] = BASE_COLOR[ch] * brightness[index];
-        }
+        System.arraycopy(lit, index * 3, out, 0, 3);
         for (Map.Entry<GradientAxis, Tint> entry : axisGradients.entrySet()) {
             double amount = bounds.along(entry.getKey(),
                     world[index * 3], world[index * 3 + 1], world[index * 3 + 2]);

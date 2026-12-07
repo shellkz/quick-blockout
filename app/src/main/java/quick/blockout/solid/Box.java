@@ -1,5 +1,6 @@
 package quick.blockout.solid;
 
+import java.awt.Color;
 import quick.blockout.mesh.Mesh;
 
 /** An axis-aligned box centered on the origin in local space. */
@@ -14,7 +15,11 @@ public final class Box extends Primitive {
     }
 
     public Box(double sizeX, double sizeY, double sizeZ, Transform transform) {
-        super(transform);
+        this(sizeX, sizeY, sizeZ, transform, DEFAULT_COLOR);
+    }
+
+    private Box(double sizeX, double sizeY, double sizeZ, Transform transform, Color color) {
+        super(transform, color);
         if (!(sizeX > 0 && sizeY > 0 && sizeZ > 0)
                 || !Double.isFinite(sizeX) || !Double.isFinite(sizeY) || !Double.isFinite(sizeZ)) {
             throw new IllegalArgumentException("box sizes must be positive and finite");
@@ -38,7 +43,12 @@ public final class Box extends Primitive {
 
     /** A copy of this box moved by (dx, dy, dz). */
     public Box translated(double dx, double dy, double dz) {
-        return new Box(sizeX, sizeY, sizeZ, transform().translate(dx, dy, dz));
+        return new Box(sizeX, sizeY, sizeZ, transform().translate(dx, dy, dz), color());
+    }
+
+    @Override
+    public Box withColor(Color color) {
+        return new Box(sizeX, sizeY, sizeZ, transform(), color);
     }
 
     @Override

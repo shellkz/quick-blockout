@@ -60,6 +60,6 @@ public record Transform(double tx, double ty, double tz, double sx, double sy, d
                 normals[i + 2] = (float) (nz / length);
             }
         }
-        return new Mesh(positions, normals, mesh.indices());
+        return new Mesh(positions, normals, mesh.colors(), mesh.indices());
     }
 }

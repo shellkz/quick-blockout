@@ -1,5 +1,6 @@
 package quick.blockout.solid;
 
+import java.awt.Color;
 import java.util.Objects;
 import quick.blockout.mesh.Mesh;
 
@@ -31,7 +32,12 @@ public final class Cylinder extends Primitive {
 
     public Cylinder(double bottomRadius, double topRadius, double height, int segments,
             Axis axis, Transform transform) {
-        super(transform);
+        this(bottomRadius, topRadius, height, segments, axis, transform, DEFAULT_COLOR);
+    }
+
+    private Cylinder(double bottomRadius, double topRadius, double height, int segments,
+            Axis axis, Transform transform, Color color) {
+        super(transform, color);
         if (!(bottomRadius >= 0 && topRadius >= 0) || !Double.isFinite(bottomRadius)
                 || !Double.isFinite(topRadius)) {
             throw new IllegalArgumentException("radii must be zero or more and finite");
@@ -75,7 +81,12 @@ public final class Cylinder extends Primitive {
     /** A copy of this cylinder moved by (dx, dy, dz). */
     public Cylinder translated(double dx, double dy, double dz) {
         return new Cylinder(bottomRadius, topRadius, height, segments, axis,
-                transform().translate(dx, dy, dz));
+                transform().translate(dx, dy, dz), color());
+    }
+
+    @Override
+    public Cylinder withColor(Color color) {
+        return new Cylinder(bottomRadius, topRadius, height, segments, axis, transform(), color);
     }
 
     @Override
