@@ -43,7 +43,8 @@ public class App {
         Exporter sprites = new SpriteExporter(64, angles)
                 .withAxisGradient(GradientAxis.Y, shadow, 0.2, 4)  // darker toward the floor
                 //.withAxisGradient(GradientAxis.Z, shadow, 0.2, 1)  // a little darker toward the back
-                .withDepthShading(shadow, 0.2,  4);
+                .withDepthShading(shadow, 0.2,  4)
+                .withEdges(new Color(30, 25, 35), 1);
         sprites.export(chairMesh, outDir.resolve("chair_sprites"));
 
         System.out.println("written to " + outDir.toAbsolutePath());

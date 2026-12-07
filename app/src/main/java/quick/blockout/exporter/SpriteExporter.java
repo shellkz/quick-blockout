@@ -38,6 +38,11 @@ import quick.blockout.mesh.Mesh;
  * the middle without changing the maximum, which {@code strength} sets. Values above 1
  * make small offsets more visible but clip both ends to flat 0 or 1; values below 1
  * soften the gradient.
+ *
+ * <p>Edge lines ({@link #withEdges}, off by default) are drawn last, over the tints,
+ * where neighboring samples are not on the same surface: around the silhouette, at
+ * creases sharper than {@value #CREASE_DEGREES} degrees, and at steps between parallel
+ * faces (such as legs set in from a seat edge).
  */
 public final class SpriteExporter implements Exporter {
 
@@ -50,26 +55,38 @@ public final class SpriteExporter implements Exporter {
     /** How far the light points down from horizontal, in degrees. */
     private static final double LIGHT_PITCH = 45;
 
+    /** Neighboring faces meeting at a sharper angle than this get an edge line. */
+    private static final double CREASE_DEGREES = 40;
+    private static final double CREASE_COS = Math.cos(Math.toRadians(CREASE_DEGREES));
+    /**
+     * Neighboring samples farther than this many sample widths from each other's plane
+     * are on different surfaces. Below 1, so a one-sample step is caught; above 0, so
+     * the shallow angle between facets of a curved shape is not.
+     */
+    private static final double STEP_SAMPLES = 0.5;
+
     private static final Tint NO_TINT = new Tint(new double[] {0, 0, 0}, 0, 1);
+    private static final Edges NO_EDGES = new Edges(new double[] {0, 0, 0}, 0);
 
     private final int size;
     private final List<ViewAngle> angles;
     private final Map<GradientAxis, Tint> axisGradients;
     private final Tint depthShading;
+    private final Edges edges;
 
     /**
-     * Axis gradients and depth shading start off; turn them on with
-     * {@link #withAxisGradient} and {@link #withDepthShading}.
+     * Axis gradients, depth shading and edges start off; turn them on with
+     * {@link #withAxisGradient}, {@link #withDepthShading} and {@link #withEdges}.
      *
      * @param size   width and height of each sprite, in pixels
      * @param angles one sprite is written per angle
      */
     public SpriteExporter(int size, List<ViewAngle> angles) {
-        this(size, angles, new EnumMap<>(GradientAxis.class), NO_TINT);
+        this(size, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES);
     }
 
     private SpriteExporter(int size, List<ViewAngle> angles,
-            Map<GradientAxis, Tint> axisGradients, Tint depthShading) {
+            Map<GradientAxis, Tint> axisGradients, Tint depthShading, Edges edges) {
         if (size <= 0) {
             throw new IllegalArgumentException("size must be positive: " + size);
         }
@@ -81,6 +98,7 @@ public final class SpriteExporter implements Exporter {
         this.axisGradients = new EnumMap<>(GradientAxis.class);
         this.axisGradients.putAll(axisGradients);
         this.depthShading = depthShading;
+        this.edges = edges;
     }
 
     /** {@link #withAxisGradient(GradientAxis, Color, double, double)} with contrast 1. */
@@ -102,7 +120,7 @@ public final class SpriteExporter implements Exporter {
         Map<GradientAxis, Tint> gradients = new EnumMap<>(GradientAxis.class);
         gradients.putAll(axisGradients);
         gradients.put(axis, Tint.of(color, strength, contrast));
-        return new SpriteExporter(size, angles, gradients, depthShading);
+        return new SpriteExporter(size, angles, gradients, depthShading, edges);
     }
 
     /** {@link #withDepthShading(Color, double, double)} with contrast 1. */
@@ -125,7 +143,24 @@ public final class SpriteExporter implements Exporter {
      *                 farthest parts (see class doc)
      */
     public SpriteExporter withDepthShading(Color color, double strength, double contrast) {
-        return new SpriteExporter(size, angles, axisGradients, Tint.of(color, strength, contrast));
+        return new SpriteExporter(size, angles, axisGradients, Tint.of(color, strength, contrast), edges);
+    }
+
+    /**
+     * Returns a copy that draws edge lines: around the silhouette (half inside, half
+     * outside it), at creases and at steps between faces.
+     *
+     * @param color     line color; its alpha is ignored
+     * @param thickness line width in output pixels; 0 turns edges off
+     */
+    public SpriteExporter withEdges(Color color, int thickness) {
+        if (thickness < 0) {
+            throw new IllegalArgumentException("thickness must not be negative: " + thickness);
+        }
+        Edges newEdges = new Edges(
+                new double[] {color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0},
+                thickness);
+        return new SpriteExporter(size, angles, axisGradients, depthShading, newEdges);
     }
 
     /** Writes one PNG per angle into the directory {@code out}, named by {@link ViewAngle#fileName()}. */
@@ -178,6 +213,7 @@ public final class SpriteExporter implements Exporter {
         Arrays.fill(zBuffer, Double.NEGATIVE_INFINITY);
         double[] brightness = new double[sampleCount];
         double[] world = new double[sampleCount * 3];
+        double[] normal = new double[sampleCount * 3];
 
         int[] indices = mesh.indices();
         for (int t = 0; t < indices.length; t += 3) {
@@ -213,20 +249,122 @@ public final class SpriteExporter implements Exporter {
                         for (int k = 0; k < 3; k++) {
                             world[index * 3 + k] = wa * positions[a * 3 + k]
                                     + wb * positions[b * 3 + k] + wc * positions[c * 3 + k];
+                            normal[index * 3 + k] = wa * normals[a * 3 + k]
+                                    + wb * normals[b * 3 + k] + wc * normals[c * 3 + k];
                         }
                     }
                 }
             }
         }
-        return downsample(zBuffer, brightness, world, samples, bounds);
+        boolean[] edgeMask = edges.thickness() > 0
+                ? findEdges(zBuffer, world, normal, samples, 2 * bounds.radius() / samples)
+                : null;
+        return downsample(zBuffer, brightness, world, edgeMask, samples, bounds);
     }
 
     /**
-     * Colors each sample, then averages each SUPERSAMPLE x SUPERSAMPLE block;
-     * uncovered samples are transparent.
+     * Marks samples on edge lines. Every pair of side-by-side samples that are not on the
+     * same surface marks both samples, giving a line 2 samples (1 pixel) wide centered on
+     * the boundary; the line is then widened to the requested thickness. Around the
+     * silhouette this also marks empty samples, so the outline is half outside.
+     *
+     * @param sampleWidth world size of one sample
+     */
+    private boolean[] findEdges(double[] zBuffer, double[] world, double[] normal,
+            int samples, double sampleWidth) {
+        double stepTolerance = STEP_SAMPLES * sampleWidth;
+        boolean[] mask = new boolean[samples * samples];
+        for (int y = 0; y < samples; y++) {
+            for (int x = 0; x < samples; x++) {
+                int i = y * samples + x;
+                // Right and lower neighbors, so each pair is checked once.
+                if (x + 1 < samples) {
+                    markIfBoundary(i, i + 1, zBuffer, world, normal, stepTolerance, mask);
+                }
+                if (y + 1 < samples) {
+                    markIfBoundary(i, i + samples, zBuffer, world, normal, stepTolerance, mask);
+                }
+            }
+        }
+        // Base lines are 2 samples wide; each extra pixel of thickness adds
+        // SUPERSAMPLE samples, half on each side.
+        int radius = (edges.thickness() - 1) * SUPERSAMPLE / 2;
+        return radius > 0 ? dilate(mask, samples, radius) : mask;
+    }
+
+    private static void markIfBoundary(int i, int j, double[] zBuffer, double[] world,
+            double[] normal, double stepTolerance, boolean[] mask) {
+        boolean coveredI = zBuffer[i] != Double.NEGATIVE_INFINITY;
+        boolean coveredJ = zBuffer[j] != Double.NEGATIVE_INFINITY;
+        boolean boundary = coveredI != coveredJ
+                || (coveredI && differentSurface(i, j, world, normal, stepTolerance));
+        if (boundary) {
+            mask[i] = true;
+            mask[j] = true;
+        }
+    }
+
+    /**
+     * Two covered samples are on different surfaces if their normals differ by more than
+     * the crease angle, or if either lies off the other's plane by more than the tolerance.
+     */
+    private static boolean differentSurface(int i, int j, double[] world, double[] normal,
+            double stepTolerance) {
+        double[] ni = unit(normal, i);
+        double[] nj = unit(normal, j);
+        if (ni[0] * nj[0] + ni[1] * nj[1] + ni[2] * nj[2] < CREASE_COS) {
+            return true;
+        }
+        double dx = world[j * 3] - world[i * 3];
+        double dy = world[j * 3 + 1] - world[i * 3 + 1];
+        double dz = world[j * 3 + 2] - world[i * 3 + 2];
+        return Math.abs(ni[0] * dx + ni[1] * dy + ni[2] * dz) > stepTolerance
+                || Math.abs(nj[0] * dx + nj[1] * dy + nj[2] * dz) > stepTolerance;
+    }
+
+    private static double[] unit(double[] vectors, int index) {
+        double x = vectors[index * 3];
+        double y = vectors[index * 3 + 1];
+        double z = vectors[index * 3 + 2];
+        double length = Math.sqrt(x * x + y * y + z * z);
+        return length > 0 ? new double[] {x / length, y / length, z / length} : new double[] {0, 0, 0};
+    }
+
+    /** Grows the marked area by {@code radius} samples in every direction (a square). */
+    private static boolean[] dilate(boolean[] mask, int samples, int radius) {
+        boolean[] horizontal = new boolean[mask.length];
+        for (int y = 0; y < samples; y++) {
+            for (int x = 0; x < samples; x++) {
+                if (!mask[y * samples + x]) {
+                    continue;
+                }
+                for (int k = Math.max(0, x - radius); k <= Math.min(samples - 1, x + radius); k++) {
+                    horizontal[y * samples + k] = true;
+                }
+            }
+        }
+        boolean[] result = new boolean[mask.length];
+        for (int y = 0; y < samples; y++) {
+            for (int x = 0; x < samples; x++) {
+                if (!horizontal[y * samples + x]) {
+                    continue;
+                }
+                for (int k = Math.max(0, y - radius); k <= Math.min(samples - 1, y + radius); k++) {
+                    result[k * samples + x] = true;
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Colors each sample, then averages each SUPERSAMPLE x SUPERSAMPLE block. Uncovered
+     * samples are transparent, unless an edge line passes over them.
+     *
+     * @param edgeMask samples painted in the edge color, or {@code null} for no edges
      */
     private BufferedImage downsample(double[] zBuffer, double[] brightness, double[] world,
-            int samples, Bounds bounds) {
+            boolean[] edgeMask, int samples, Bounds bounds) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         double[] color = new double[3];
         for (int y = 0; y < size; y++) {
@@ -236,11 +374,14 @@ public final class SpriteExporter implements Exporter {
                 for (int dy = 0; dy < SUPERSAMPLE; dy++) {
                     for (int dx = 0; dx < SUPERSAMPLE; dx++) {
                         int index = (y * SUPERSAMPLE + dy) * samples + (x * SUPERSAMPLE + dx);
-                        if (zBuffer[index] == Double.NEGATIVE_INFINITY) {
+                        if (edgeMask != null && edgeMask[index]) {
+                            System.arraycopy(edges.rgb(), 0, color, 0, 3);
+                        } else if (zBuffer[index] == Double.NEGATIVE_INFINITY) {
                             continue;
+                        } else {
+                            shade(index, zBuffer, brightness, world, bounds, color);
                         }
                         covered++;
-                        shade(index, zBuffer, brightness, world, bounds, color);
                         for (int ch = 0; ch < 3; ch++) {
                             sum[ch] += color[ch];
                         }
@@ -301,6 +442,9 @@ public final class SpriteExporter implements Exporter {
             -Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)
         };
     }
+
+    /** Edge line color (r, g, b in 0..1) and width in output pixels; 0 means no edges. */
+    private record Edges(double[] rgb, int thickness) {}
 
     /**
      * Blends a color toward {@code rgb} by {@code strength} times an amount in 0..1,
