@@ -1,0 +1,32 @@
+plugins {
+    application
+    // Packages a fat jar (all dependencies inside) via the shadowJar task.
+    alias(libs.plugins.shadow)
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // CSG operations; only JcsgMeshBuilder may use it.
+    implementation(libs.jcsg)
+
+    // JCSG's PropertyStorage (created with every CSG) loads javafx.scene.paint.Color.
+    // Color is plain Java and needs no native library, so one platform's jars run on
+    // any OS. Still never call CSG.toJavaFXMesh(): that needs the real JavaFX runtime.
+    implementation(variantOf(libs.javafx.base) { classifier("win") })
+    implementation(variantOf(libs.javafx.graphics) { classifier("win") })
+}
+
+// Compile for Java 21 to match the classroom JDK, whatever JDK runs Gradle.
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+application {
+    // Entry point of the fat jar.
+    mainClass = "quick.blockout.App"
+}

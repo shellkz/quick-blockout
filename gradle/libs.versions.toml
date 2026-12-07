@@ -1,0 +1,14 @@
+# https://docs.gradle.org/current/userguide/version_catalogs.html#sec::toml-dependencies-format
+
+[versions]
+jcsg = "0.5.7"
+shadow = "9.6.1"
+javafx = "21.0.13.1"
+
+[libraries]
+jcsg = { module = "eu.mihosoft.vrl.jcsg:jcsg", version.ref = "jcsg" }
+javafx-base = { module = "org.openjfx:javafx-base", version.ref = "javafx" }
+javafx-graphics = { module = "org.openjfx:javafx-graphics", version.ref = "javafx" }
+
+[plugins]
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
