@@ -1,11 +1,14 @@
 package quick.blockout.exporter;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import javax.imageio.ImageIO;
 import quick.blockout.mesh.Mesh;
 
@@ -18,6 +21,23 @@ import quick.blockout.mesh.Mesh;
  * sprite. The light is re-aimed for every shot: it comes from the side of the model
  * opposite the camera and shines toward the camera, tilted down {@value #LIGHT_PITCH}
  * degrees, whatever the camera's own pitch.
+ *
+ * <p>Two optional tints help tell apart parallel faces, which Lambert lighting alone
+ * shades the same. Both start off.
+ * <ul>
+ *   <li>{@link #withAxisGradient}: tints by world position along an axis, so the tint
+ *       stays on the same part of the model from every angle.
+ *   <li>{@link #withDepthShading}: tints by distance along the view, so farther
+ *       surfaces fade.
+ * </ul>
+ * Each sample is lit first, then tinted by the axis gradients in X, Y, Z order, then by
+ * depth.
+ *
+ * <p>Both take a contrast, which remaps the 0..1 position as
+ * {@code clamp((t - 0.5) * contrast + 0.5)} before blending: it scales the slope around
+ * the middle without changing the maximum, which {@code strength} sets. Values above 1
+ * make small offsets more visible but clip both ends to flat 0 or 1; values below 1
+ * soften the gradient.
  */
 public final class SpriteExporter implements Exporter {
 
@@ -30,14 +50,26 @@ public final class SpriteExporter implements Exporter {
     /** How far the light points down from horizontal, in degrees. */
     private static final double LIGHT_PITCH = 45;
 
+    private static final Tint NO_TINT = new Tint(new double[] {0, 0, 0}, 0, 1);
+
     private final int size;
     private final List<ViewAngle> angles;
+    private final Map<GradientAxis, Tint> axisGradients;
+    private final Tint depthShading;
 
     /**
+     * Axis gradients and depth shading start off; turn them on with
+     * {@link #withAxisGradient} and {@link #withDepthShading}.
+     *
      * @param size   width and height of each sprite, in pixels
      * @param angles one sprite is written per angle
      */
     public SpriteExporter(int size, List<ViewAngle> angles) {
+        this(size, angles, new EnumMap<>(GradientAxis.class), NO_TINT);
+    }
+
+    private SpriteExporter(int size, List<ViewAngle> angles,
+            Map<GradientAxis, Tint> axisGradients, Tint depthShading) {
         if (size <= 0) {
             throw new IllegalArgumentException("size must be positive: " + size);
         }
@@ -46,15 +78,63 @@ public final class SpriteExporter implements Exporter {
         }
         this.size = size;
         this.angles = List.copyOf(angles);
+        this.axisGradients = new EnumMap<>(GradientAxis.class);
+        this.axisGradients.putAll(axisGradients);
+        this.depthShading = depthShading;
+    }
+
+    /** {@link #withAxisGradient(GradientAxis, Color, double, double)} with contrast 1. */
+    public SpriteExporter withAxisGradient(GradientAxis axis, Color color, double strength) {
+        return withAxisGradient(axis, color, strength, 1);
+    }
+
+    /**
+     * Returns a copy that tints surfaces toward {@code color} along a world axis, as
+     * {@link GradientAxis} describes. Replaces any earlier gradient on the same axis.
+     *
+     * @param color    tint color; its alpha is ignored
+     * @param strength 0 turns this axis off, 1 makes the far end exactly {@code color}
+     * @param contrast how much a change in position changes the tint, around the
+     *                 middle of the axis; 1 is linear, 3 makes small offsets 3 times
+     *                 as visible. High values flatten both ends (see class doc)
+     */
+    public SpriteExporter withAxisGradient(GradientAxis axis, Color color, double strength, double contrast) {
+        Map<GradientAxis, Tint> gradients = new EnumMap<>(GradientAxis.class);
+        gradients.putAll(axisGradients);
+        gradients.put(axis, Tint.of(color, strength, contrast));
+        return new SpriteExporter(size, angles, gradients, depthShading);
+    }
+
+    /** {@link #withDepthShading(Color, double, double)} with contrast 1. */
+    public SpriteExporter withDepthShading(Color color, double strength) {
+        return withDepthShading(color, strength, 1);
+    }
+
+    /**
+     * Returns a copy that blends surfaces toward {@code color} the farther they are from
+     * the camera. The nearest point of the bounding sphere keeps its own color; the
+     * farthest is blended by {@code strength}.
+     *
+     * <p>The model usually fills only the middle of the sphere's depth range, so with
+     * contrast 1 nearby parallel faces differ very little; about 3 is a good start.
+     *
+     * @param color    color far surfaces fade toward; its alpha is ignored
+     * @param strength 0 turns depth shading off, 1 makes the farthest point exactly {@code color}
+     * @param contrast how much a change in depth changes the tint, around the sphere
+     *                 center; 1 is linear. High values flatten the nearest and
+     *                 farthest parts (see class doc)
+     */
+    public SpriteExporter withDepthShading(Color color, double strength, double contrast) {
+        return new SpriteExporter(size, angles, axisGradients, Tint.of(color, strength, contrast));
     }
 
     /** Writes one PNG per angle into the directory {@code out}, named by {@link ViewAngle#fileName()}. */
     @Override
     public void export(Mesh mesh, Path out) throws IOException {
         Files.createDirectories(out);
-        BoundingSphere sphere = BoundingSphere.of(mesh.positions());
+        Bounds bounds = Bounds.of(mesh.positions());
         for (ViewAngle angle : angles) {
-            BufferedImage image = render(mesh, sphere, angle);
+            BufferedImage image = render(mesh, bounds, angle);
             Path file = out.resolve(angle.fileName() + ".png");
             if (!ImageIO.write(image, "png", file.toFile())) {
                 throw new IOException("no PNG writer available");
@@ -62,11 +142,11 @@ public final class SpriteExporter implements Exporter {
         }
     }
 
-    private BufferedImage render(Mesh mesh, BoundingSphere sphere, ViewAngle angle) {
+    private BufferedImage render(Mesh mesh, Bounds bounds, ViewAngle angle) {
         Camera camera = Camera.orbit(angle);
         double[] toLight = towardLight(angle);
         int samples = size * SUPERSAMPLE;
-        double scale = samples / 2.0 / sphere.radius();
+        double scale = samples / 2.0 / bounds.radius();
 
         float[] positions = mesh.positions();
         float[] normals = mesh.normals();
@@ -80,9 +160,9 @@ public final class SpriteExporter implements Exporter {
         double[] light = new double[vertexCount];
         for (int v = 0; v < vertexCount; v++) {
             int i = v * 3;
-            double x = positions[i] - sphere.cx();
-            double y = positions[i + 1] - sphere.cy();
-            double z = positions[i + 2] - sphere.cz();
+            double x = positions[i] - bounds.cx();
+            double y = positions[i + 1] - bounds.cy();
+            double z = positions[i + 2] - bounds.cz();
             sx[v] = samples / 2.0 + camera.right(x, y, z) * scale;
             sy[v] = samples / 2.0 - camera.up(x, y, z) * scale;
             depth[v] = camera.back(x, y, z);
@@ -92,9 +172,12 @@ public final class SpriteExporter implements Exporter {
             light[v] = AMBIENT + DIFFUSE * lambert;
         }
 
-        double[] zBuffer = new double[samples * samples];
+        // Per sample: nearest depth, its brightness and its world position.
+        int sampleCount = samples * samples;
+        double[] zBuffer = new double[sampleCount];
         Arrays.fill(zBuffer, Double.NEGATIVE_INFINITY);
-        double[] brightness = new double[samples * samples];
+        double[] brightness = new double[sampleCount];
+        double[] world = new double[sampleCount * 3];
 
         int[] indices = mesh.indices();
         for (int t = 0; t < indices.length; t += 3) {
@@ -127,41 +210,70 @@ public final class SpriteExporter implements Exporter {
                     if (z > zBuffer[index]) {
                         zBuffer[index] = z;
                         brightness[index] = wa * light[a] + wb * light[b] + wc * light[c];
+                        for (int k = 0; k < 3; k++) {
+                            world[index * 3 + k] = wa * positions[a * 3 + k]
+                                    + wb * positions[b * 3 + k] + wc * positions[c * 3 + k];
+                        }
                     }
                 }
             }
         }
-        return downsample(zBuffer, brightness, samples);
+        return downsample(zBuffer, brightness, world, samples, bounds);
     }
 
-    /** Averages each SUPERSAMPLE x SUPERSAMPLE block; uncovered samples are transparent. */
-    private BufferedImage downsample(double[] zBuffer, double[] brightness, int samples) {
+    /**
+     * Colors each sample, then averages each SUPERSAMPLE x SUPERSAMPLE block;
+     * uncovered samples are transparent.
+     */
+    private BufferedImage downsample(double[] zBuffer, double[] brightness, double[] world,
+            int samples, Bounds bounds) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        double[] color = new double[3];
         for (int y = 0; y < size; y++) {
             for (int x = 0; x < size; x++) {
                 int covered = 0;
-                double sum = 0;
+                double[] sum = new double[3];
                 for (int dy = 0; dy < SUPERSAMPLE; dy++) {
                     for (int dx = 0; dx < SUPERSAMPLE; dx++) {
                         int index = (y * SUPERSAMPLE + dy) * samples + (x * SUPERSAMPLE + dx);
-                        if (zBuffer[index] != Double.NEGATIVE_INFINITY) {
-                            covered++;
-                            sum += brightness[index];
+                        if (zBuffer[index] == Double.NEGATIVE_INFINITY) {
+                            continue;
+                        }
+                        covered++;
+                        shade(index, zBuffer, brightness, world, bounds, color);
+                        for (int ch = 0; ch < 3; ch++) {
+                            sum[ch] += color[ch];
                         }
                     }
                 }
                 if (covered == 0) {
                     continue;
                 }
-                double shade = sum / covered;
                 int alpha = (int) Math.round(255.0 * covered / (SUPERSAMPLE * SUPERSAMPLE));
-                int r = channel(BASE_COLOR[0] * shade);
-                int g = channel(BASE_COLOR[1] * shade);
-                int b = channel(BASE_COLOR[2] * shade);
+                int r = channel(sum[0] / covered);
+                int g = channel(sum[1] / covered);
+                int b = channel(sum[2] / covered);
                 image.setRGB(x, y, alpha << 24 | r << 16 | g << 8 | b);
             }
         }
         return image;
+    }
+
+    /** Final color of one covered sample, written into {@code out}. */
+    private void shade(int index, double[] zBuffer, double[] brightness, double[] world,
+            Bounds bounds, double[] out) {
+        for (int ch = 0; ch < 3; ch++) {
+            out[ch] = BASE_COLOR[ch] * brightness[index];
+        }
+        for (Map.Entry<GradientAxis, Tint> entry : axisGradients.entrySet()) {
+            double amount = bounds.along(entry.getKey(),
+                    world[index * 3], world[index * 3 + 1], world[index * 3 + 2]);
+            entry.getValue().apply(amount, out);
+        }
+        // Depth runs from +radius (nearest) to -radius (farthest) around the sphere
+        // center; map it to 0 (near) .. 1 (far).
+        double far = (bounds.radius() - zBuffer[index]) / (2 * bounds.radius());
+        depthShading.apply(far, out);
     }
 
     /** Twice the signed area of triangle (a, b, p). */
@@ -171,6 +283,10 @@ public final class SpriteExporter implements Exporter {
 
     private static int channel(double value) {
         return (int) Math.round(Math.min(1, Math.max(0, value)) * 255);
+    }
+
+    private static double clamp01(double value) {
+        return Math.min(1, Math.max(0, value));
     }
 
     /**
@@ -184,6 +300,33 @@ public final class SpriteExporter implements Exporter {
         return new double[] {
             -Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)
         };
+    }
+
+    /**
+     * Blends a color toward {@code rgb} by {@code strength} times an amount in 0..1,
+     * after remapping the amount by {@code contrast} around 0.5.
+     */
+    private record Tint(double[] rgb, double strength, double contrast) {
+
+        static Tint of(Color color, double strength, double contrast) {
+            if (!(strength >= 0 && strength <= 1)) {
+                throw new IllegalArgumentException("strength must be between 0 and 1: " + strength);
+            }
+            if (!(contrast > 0) || !Double.isFinite(contrast)) {
+                throw new IllegalArgumentException("contrast must be positive and finite: " + contrast);
+            }
+            return new Tint(new double[] {
+                color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0
+            }, strength, contrast);
+        }
+
+        void apply(double amount, double[] color) {
+            double remapped = clamp01((clamp01(amount) - 0.5) * contrast + 0.5);
+            double blend = strength * remapped;
+            for (int ch = 0; ch < 3; ch++) {
+                color[ch] = color[ch] * (1 - blend) + rgb[ch] * blend;
+            }
+        }
     }
 
     /** Orthonormal camera axes in world space; {@code back} points from the model toward the camera. */
@@ -218,12 +361,15 @@ public final class SpriteExporter implements Exporter {
         }
     }
 
-    /** Centered on the bounding box center; contains every vertex. */
-    private record BoundingSphere(double cx, double cy, double cz, double radius) {
+    /**
+     * Axis-aligned bounding box of the mesh, plus a sphere centered on the box center
+     * that contains every vertex.
+     */
+    private record Bounds(double[] min, double[] max, double cx, double cy, double cz, double radius) {
 
-        static BoundingSphere of(float[] positions) {
+        static Bounds of(float[] positions) {
             if (positions.length == 0) {
-                return new BoundingSphere(0, 0, 0, 1);
+                return new Bounds(new double[] {-1, -1, -1}, new double[] {1, 1, 1}, 0, 0, 0, 1);
             }
             double[] min = {Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE};
             double[] max = {-Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
@@ -242,7 +388,21 @@ public final class SpriteExporter implements Exporter {
                 radiusSquared = Math.max(radiusSquared, dx * dx + dy * dy + dz * dz);
             }
             double radius = Math.sqrt(radiusSquared);
-            return new BoundingSphere(cx, cy, cz, radius > 0 ? radius : 1);
+            return new Bounds(min, max, cx, cy, cz, radius > 0 ? radius : 1);
+        }
+
+        /** Where a world point sits along {@code axis}, 0..1 as {@link GradientAxis} defines. */
+        double along(GradientAxis axis, double x, double y, double z) {
+            return switch (axis) {
+                case X -> fraction(Math.abs(x - cx), (max[0] - min[0]) / 2);
+                case Y -> fraction(max[1] - y, max[1] - min[1]);
+                case Z -> fraction(max[2] - z, max[2] - min[2]);
+            };
+        }
+
+        /** {@code part / whole}, or 0 when the box is flat along this axis. */
+        private static double fraction(double part, double whole) {
+            return whole > 0 ? part / whole : 0;
         }
     }
 }

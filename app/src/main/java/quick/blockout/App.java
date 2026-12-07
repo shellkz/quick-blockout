@@ -1,5 +1,6 @@
 package quick.blockout;
 
+import java.awt.Color;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,6 +9,7 @@ import java.util.List;
 import quick.blockout.builder.JcsgMeshBuilder;
 import quick.blockout.builder.MeshBuilder;
 import quick.blockout.exporter.Exporter;
+import quick.blockout.exporter.GradientAxis;
 import quick.blockout.exporter.ObjExporter;
 import quick.blockout.exporter.SpriteExporter;
 import quick.blockout.exporter.ViewAngle;
@@ -37,7 +39,11 @@ public class App {
         for (int yaw = 0; yaw < 360; yaw += 45) {
             angles.add(new ViewAngle(yaw, 60));
         }
-        Exporter sprites = new SpriteExporter(64, angles);
+        Color shadow = new Color(40, 45, 60);
+        Exporter sprites = new SpriteExporter(64, angles)
+                .withAxisGradient(GradientAxis.Y, shadow, 0.2, 4)  // darker toward the floor
+                //.withAxisGradient(GradientAxis.Z, shadow, 0.2, 1)  // a little darker toward the back
+                .withDepthShading(shadow, 0.2,  4);
         sprites.export(chairMesh, outDir.resolve("chair_sprites"));
 
         System.out.println("written to " + outDir.toAbsolutePath());
@@ -52,22 +58,28 @@ public class App {
     }
 
     /**
-     * A chair standing on y = 0, facing +z, 1.5 units wide (x) and 1 deep (z). The back
-     * reaches 3 units above the ground and is two posts (the back legs carried up)
-     * joined by one rail near the top.
+     * A chair standing on y = 0, facing +z, in meters. The back is two posts (the back
+     * legs carried up) joined by one rail near the top. Legs and rail sit inset from the
+     * seat edges and post faces, so the surfaces step in and out.
+     *
+     * <p>Sizes are written in design units and scaled by {@code u} to a roughly real
+     * size (seat about 0.45 m high); proportions are exaggerated for pixel-art sprites.
      */
     static Solid buildChair() {
-        double seatThickness = 0.25;
-        double seatHeight = 1 + seatThickness; // ground to top of seat: raised by one seat thickness
-        double top = 3;                         // ground to top of back
-        double seatWidth = 1.3;                 // along x
-        double seatDepth = 1.3;                   // along z
-        double legSize = 0.25;
-        double railHeight = 0.5;
-        double railGap = 0.15;                  // from the top of the posts down to the rail
+        double u = 0.36;                              // meters per design unit
+        double seatThickness = 0.25 * u;
+        double seatHeight = 1.25 * u;                 // ground to top of seat
+        double top = 3 * u;                           // ground to top of back
+        double seatWidth = 1.3 * u;                   // along x
+        double seatDepth = 1.3 * u;                   // along z
+        double legSize = 0.25 * u;
+        double legInset = 0.1 * u;                    // from the seat edge to the leg
+        double railHeight = 0.5 * u;
+        double railThickness = legSize / 2;           // thinner than the posts, so it sits recessed
+        double railGap = 0.15 * u;                    // from the top of the posts down to the rail
 
-        double legOffsetX = (seatWidth - legSize) / 2;
-        double legOffsetZ = (seatDepth - legSize) / 2;
+        double legOffsetX = seatWidth / 2 - legInset - legSize / 2;
+        double legOffsetZ = seatDepth / 2 - legInset - legSize / 2;
 
         Solid chair = new Box(seatWidth, seatThickness, seatDepth)
                 .translated(0, seatHeight - seatThickness / 2, 0);
@@ -85,9 +97,10 @@ public class App {
                     .translated(sx * legOffsetX, top / 2, -legOffsetZ));
         }
 
-        // One rail across the posts, near the top.
+        // One rail near the top, running from post center to post center and centered
+        // on the posts' depth, so it is set in from the posts on every side.
         double railCenter = top - railGap - railHeight / 2;
-        return chair.union(new Box(seatWidth, railHeight, legSize)
+        return chair.union(new Box(2 * legOffsetX, railHeight, railThickness)
                 .translated(0, railCenter, -legOffsetZ));
     }
 }
