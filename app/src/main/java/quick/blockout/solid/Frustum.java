@@ -95,6 +95,7 @@ public final class Frustum extends Primitive {
     }
 
     /** A copy of this frustum moved by (dx, dy, dz). */
+    @Override
     public Frustum translated(double dx, double dy, double dz) {
         return new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height,
                 topOffsetX, topOffsetZ, transform().translate(dx, dy, dz), color());

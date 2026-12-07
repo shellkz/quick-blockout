@@ -42,6 +42,7 @@ public final class Box extends Primitive {
     }
 
     /** A copy of this box moved by (dx, dy, dz). */
+    @Override
     public Box translated(double dx, double dy, double dz) {
         return new Box(sizeX, sizeY, sizeZ, transform().translate(dx, dy, dz), color());
     }

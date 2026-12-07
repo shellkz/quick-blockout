@@ -33,6 +33,9 @@ public abstract non-sealed class Primitive implements Solid {
         return color;
     }
 
+    /** A copy of this shape moved by (dx, dy, dz); subclasses return their own type. */
+    public abstract Primitive translated(double dx, double dy, double dz);
+
     /** A copy of this shape in {@code color}; its alpha is ignored. */
     public abstract Primitive withColor(Color color);
 

@@ -79,6 +79,7 @@ public final class Cylinder extends Primitive {
     }
 
     /** A copy of this cylinder moved by (dx, dy, dz). */
+    @Override
     public Cylinder translated(double dx, double dy, double dz) {
         return new Cylinder(bottomRadius, topRadius, height, segments, axis,
                 transform().translate(dx, dy, dz), color());

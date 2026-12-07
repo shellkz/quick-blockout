@@ -68,6 +68,7 @@ public final class Sphere extends Primitive {
     }
 
     /** A copy of this sphere moved by (dx, dy, dz). */
+    @Override
     public Sphere translated(double dx, double dy, double dz) {
         return new Sphere(radius, segments, rings, transform().translate(dx, dy, dz), color());
     }

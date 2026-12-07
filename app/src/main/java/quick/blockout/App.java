@@ -2,15 +2,18 @@ package quick.blockout;
 
 import java.awt.Color;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 import quick.blockout.builder.JcsgMeshBuilder;
+import quick.blockout.cli.BuildCommand;
+import quick.blockout.cli.Cli;
+import quick.blockout.cli.DemoCommand;
+import quick.blockout.cli.ExplainCommand;
+import quick.blockout.cli.SpriteStyle;
 import quick.blockout.builder.MeshBuilder;
-import quick.blockout.exporter.EdgeOutline;
 import quick.blockout.exporter.Exporter;
-import quick.blockout.exporter.GradientAxis;
 import quick.blockout.exporter.ObjExporter;
 import quick.blockout.exporter.SpriteExporter;
 import quick.blockout.exporter.ViewAngle;
@@ -25,20 +28,31 @@ import quick.blockout.solid.Transform;
 
 public class App {
 
-    public static void main(String[] args) throws IOException {
-        Path outDir = Path.of(args.length > 0 ? args[0] : "out");
+    public static void main(String[] args) {
+        Cli cli = new Cli(List.of(
+                new ExplainCommand(),
+                new BuildCommand(),
+                new DemoCommand(App::demo)));
+        int code = cli.run(args, System.out, System.err);
+        if (code != Cli.OK) {
+            System.exit(code);
+        }
+    }
+
+    /** The built-in example models, as OBJ files and sprites in {@code outDir}. */
+    static void demo(Path outDir, PrintStream out) throws IOException {
         MeshBuilder builder = new JcsgMeshBuilder();
         Exporter exporter = new ObjExporter();
 
         Solid arch = buildArch();
         Mesh archMesh = builder.build(arch);
         exporter.export(archMesh, outDir.resolve("arch.obj"));
-        System.out.println("arch:  " + archMesh);
+        out.println("arch:  " + archMesh);
 
         Solid chair = buildChair();
         Mesh chairMesh = builder.build(chair);
         exporter.export(chairMesh, outDir.resolve("chair.obj"));
-        System.out.println("chair: " + chairMesh);
+        out.println("chair: " + chairMesh);
 
         // 64 x 64, looking down 60 degrees, from 8 directions.
         spriteExporter(64, eightDirections(60)).export(chairMesh, outDir.resolve("chair_sprites"));
@@ -48,37 +62,33 @@ public class App {
         exporter.export(carMesh, outDir.resolve("car.obj"));
         // Larger and lower than the chair, so the long, low car and its wheels show.
         spriteExporter(128, eightDirections(30)).export(carMesh, outDir.resolve("car_sprites"));
-        System.out.println("car:   " + carMesh);
+        out.println("car:   " + carMesh);
 
         Solid cart = buildCart();
         Mesh cartMesh = builder.build(cart);
         exporter.export(cartMesh, outDir.resolve("cart.obj"));
         spriteExporter(64, eightDirections(45)).export(cartMesh, outDir.resolve("cart_sprites"));
-        System.out.println("cart:  " + cartMesh);
+        out.println("cart:  " + cartMesh);
 
         Solid bus = buildBus();
         Mesh busMesh = builder.build(bus);
         exporter.export(busMesh, outDir.resolve("bus.obj"));
         spriteExporter(256, eightDirections(30)).export(busMesh, outDir.resolve("bus_sprites"));
-        System.out.println("bus:   " + busMesh);
+        out.println("bus:   " + busMesh);
 
         Solid snowman = buildSnowman();
         Mesh snowmanMesh = builder.build(snowman);
         exporter.export(snowmanMesh, outDir.resolve("snowman.obj"));
         // No edge lines: the round body reads better without them.
         spriteExporter(64, eightDirections(30), false).export(snowmanMesh, outDir.resolve("snowman_sprites"));
-        System.out.println("snowman: " + snowmanMesh);
+        out.println("snowman: " + snowmanMesh);
 
-        System.out.println("written to " + outDir.toAbsolutePath());
+        out.println("written to " + outDir.toAbsolutePath());
     }
 
     /** 8 directions around the model, every 45 degrees, all looking down {@code pitch} degrees. */
     static List<ViewAngle> eightDirections(double pitch) {
-        List<ViewAngle> angles = new ArrayList<>();
-        for (int yaw = 0; yaw < 360; yaw += 45) {
-            angles.add(new ViewAngle(yaw, pitch));
-        }
-        return angles;
+        return SpriteStyle.around(8, pitch);
     }
 
     /** The shared sprite look; only size and angles differ per model. */
@@ -86,18 +96,9 @@ public class App {
         return spriteExporter(size, angles, true);
     }
 
-    /** The shared sprite look, with or without edge lines. */
+    /** The shared sprite look ({@link SpriteStyle}), with or without edge lines. */
     static SpriteExporter spriteExporter(int size, List<ViewAngle> angles, boolean edges) {
-        Color shadow = new Color(40, 45, 60);
-        SpriteExporter sprites = new SpriteExporter(size, angles)
-                .withAxisGradient(GradientAxis.Y, shadow, 0.2, 4)  // darker toward the floor
-                //.withAxisGradient(GradientAxis.Z, shadow, 0.2, 1)  // a little darker toward the back
-                .withDepthShading(shadow, 0.2,  4)
-                .withAlphaCutoff(0.5);
-        if (edges) {
-            sprites = sprites.withEdges(new Color(30, 25, 35), 1, 0.7, EdgeOutline.NONE);  // color, thickness, strength, outline
-        }
-        return sprites;
+        return SpriteStyle.create(size, angles, edges);
     }
 
     /**

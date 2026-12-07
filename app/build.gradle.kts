@@ -29,4 +29,11 @@ java {
 application {
     // Entry point of the fat jar.
     mainClass = "quick.blockout.App"
+    // Name of the start scripts made by installDist: bin/quick-blockout(.bat).
+    applicationName = "quick-blockout"
+}
+
+// "gradlew run" builds the demo models; "gradlew run --args=..." runs any command.
+tasks.named<JavaExec>("run") {
+    args("demo")
 }
