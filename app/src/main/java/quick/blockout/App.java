@@ -8,6 +8,7 @@ import java.util.List;
 
 import quick.blockout.builder.JcsgMeshBuilder;
 import quick.blockout.builder.MeshBuilder;
+import quick.blockout.exporter.EdgeOutline;
 import quick.blockout.exporter.Exporter;
 import quick.blockout.exporter.GradientAxis;
 import quick.blockout.exporter.ObjExporter;
@@ -44,7 +45,8 @@ public class App {
                 .withAxisGradient(GradientAxis.Y, shadow, 0.2, 4)  // darker toward the floor
                 //.withAxisGradient(GradientAxis.Z, shadow, 0.2, 1)  // a little darker toward the back
                 .withDepthShading(shadow, 0.2,  4)
-                .withEdges(new Color(30, 25, 35), 1);
+                .withEdges(new Color(30, 25, 35), 1, 0.7, EdgeOutline.NONE)  // color, thickness, strength, outline
+                .withAlphaCutoff(0.5);
         sprites.export(chairMesh, outDir.resolve("chair_sprites"));
 
         System.out.println("written to " + outDir.toAbsolutePath());
