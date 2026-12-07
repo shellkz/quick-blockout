@@ -20,6 +20,8 @@ import quick.blockout.solid.Box;
 import quick.blockout.solid.Cylinder;
 import quick.blockout.solid.Frustum;
 import quick.blockout.solid.Solid;
+import quick.blockout.solid.Sphere;
+import quick.blockout.solid.Transform;
 
 public class App {
 
@@ -60,6 +62,13 @@ public class App {
         spriteExporter(256, eightDirections(30)).export(busMesh, outDir.resolve("bus_sprites"));
         System.out.println("bus:   " + busMesh);
 
+        Solid snowman = buildSnowman();
+        Mesh snowmanMesh = builder.build(snowman);
+        exporter.export(snowmanMesh, outDir.resolve("snowman.obj"));
+        // No edge lines: the round body reads better without them.
+        spriteExporter(64, eightDirections(30), false).export(snowmanMesh, outDir.resolve("snowman_sprites"));
+        System.out.println("snowman: " + snowmanMesh);
+
         System.out.println("written to " + outDir.toAbsolutePath());
     }
 
@@ -74,13 +83,21 @@ public class App {
 
     /** The shared sprite look; only size and angles differ per model. */
     static SpriteExporter spriteExporter(int size, List<ViewAngle> angles) {
+        return spriteExporter(size, angles, true);
+    }
+
+    /** The shared sprite look, with or without edge lines. */
+    static SpriteExporter spriteExporter(int size, List<ViewAngle> angles, boolean edges) {
         Color shadow = new Color(40, 45, 60);
-        return new SpriteExporter(size, angles)
+        SpriteExporter sprites = new SpriteExporter(size, angles)
                 .withAxisGradient(GradientAxis.Y, shadow, 0.2, 4)  // darker toward the floor
                 //.withAxisGradient(GradientAxis.Z, shadow, 0.2, 1)  // a little darker toward the back
                 .withDepthShading(shadow, 0.2,  4)
-                .withEdges(new Color(30, 25, 35), 1, 0.7, EdgeOutline.NONE)  // color, thickness, strength, outline
                 .withAlphaCutoff(0.5);
+        if (edges) {
+            sprites = sprites.withEdges(new Color(30, 25, 35), 1, 0.7, EdgeOutline.NONE);  // color, thickness, strength, outline
+        }
+        return sprites;
     }
 
     /**
@@ -359,6 +376,49 @@ public class App {
             }
         }
         return bus;
+    }
+
+    /**
+     * A snowman standing on y = 0, facing +z, in meters: a big ball, a smaller head on
+     * top, two flat coal eyes and a carrot nose (a cone pointing forward).
+     */
+    static Solid buildSnowman() {
+        double bodyRadius = 0.35;
+        double headRadius = 0.22;
+        double overlap = 0.06;               // how far the head sinks into the body
+        double eyeRadius = 0.03;
+        double eyeThickness = 0.04;
+        double eyeX = 0.07;                  // from the middle of the face
+        double eyeUp = 0.07;                 // above the head's center
+        double eyeZ = 0.18;                  // center; half sunk into the faceted head
+        double noseRadius = 0.035;
+        double noseLength = 0.15;
+        double noseBaseZ = 0.15;             // the base sits inside the head
+
+        Color snow = new Color(235, 240, 245);
+        Color coal = new Color(30, 30, 35);
+        Color carrot = new Color(230, 120, 40);
+
+        // The bottom pole is a point, on y = 0.
+        Solid snowman = new Sphere(bodyRadius)
+                .translated(0, bodyRadius, 0)
+                .withColor(snow);
+        double headY = 2 * bodyRadius - overlap + headRadius;
+        snowman = snowman.union(new Sphere(headRadius)
+                .translated(0, headY, 0)
+                .withColor(snow));
+
+        for (int sx : new int[] {-1, 1}) {
+            snowman = snowman.union(new Cylinder(eyeRadius, eyeThickness, 8, Axis.Z)
+                    .translated(sx * eyeX, headY + eyeUp, eyeZ)
+                    .withColor(coal));
+        }
+
+        // A cone along z: the tip (top radius 0) is at the +z end, pointing forward.
+        snowman = snowman.union(new Cylinder(noseRadius, 0, noseLength, 8, Axis.Z, Transform.IDENTITY)
+                .translated(0, headY, noseBaseZ + noseLength / 2)
+                .withColor(carrot));
+        return snowman;
     }
 
     /** A wall with a doorway cut out, plus a block on top. */
