@@ -1,0 +1,82 @@
+# Quick Blockout
+
+<img src="docs/images/demo.png" alt="demo">
+
+1. 用json描述檔，以基本形狀（Box、Cylinder、Frustum、Sphere…），透過 union / subtract 組合出3D模型。
+
+2. 輸出`glTF`或*不同角度拍攝的透明背景`png`。
+
+3. 包裝成`cli`，適用於結合`llm`快速產生簡單多媒體素材。比如：遊戲的placeholder/blockout、影片示意圖。
+
+<p>
+  <img src="docs/images/chair.png" width="192" alt="chair">
+  <img src="docs/images/car.png" width="192" alt="car">
+  <img src="docs/images/dumpster.png" width="192" alt="dumpster">
+  <img src="docs/images/bus.png" width="192" alt="bus">
+</p>
+
+
+
+# 使用步驟
+## 1. 用json定義形狀
+  ```json
+  { "sprite": { "size": 64, "pitch": 30, "directions": 8, "edges": true },
+    "solid": { "union": [
+      { "sphere": { "radius": 0.35, "at": [0, 0.35, 0], "color": "#ebf0f5" } },
+      { "subtract": [ { "box": { "size": [1, 1, 1] } },
+                      { "cylinder": { "radius": 0.3, "height": 2, "axis": "X" } } ] }
+    ] } }
+  ```
+## 2. 透過cli存取
+
+  - `quick-blockout explain`：輸出規則與完整範例，給`llm`的解釋
+  - `quick-blockout build <sprite|obj|gltf> <json> <out>`：輸入json，輸出不同格式檔案(主要是模型和sprite)
+
+
+## 3. 讓LLM存取cli
+
+1. release下載`jar`，放在知道路徑的目錄
+2. 登記給`LLM`，以claude為範例：
+    1. 專案內可用，寫 `CLAUDE.md`
+    2. 跨專案可用，寫`SKILL.md`
+
+### `SKILL.md` 範例
+
+放在 `~/.claude/skills/quick-blockout/SKILL.md`（Windows：`C:\Users\<你>\.claude\skills\quick-blockout\SKILL.md`）。
+
+> ⚠️ 把範例中的 `C:/path/to/app-all.jar` 全部改成你自己放 jar 的路徑（建議用絕對路徑，斜線用 `/`）。
+
+````markdown
+---
+name: quick-blockout
+description: Build simple 3D blockout models (props, vehicles, buildings, characters made of basic shapes) and render them as pixel-art sprite PNGs from several angles, or export an OBJ mesh. Use when the user wants a sprite, a blockout, or a low-poly placeholder model made from boxes, cylinders, frustums and spheres.
+---
+
+# quick-blockout
+
+A command-line tool (Java 21 fat jar). Run it as:
+
+```
+java -jar C:/path/to/app-all.jar <command>
+```
+
+Relative paths in the arguments are resolved from the current directory.
+
+## Steps
+
+1. Run `explain` first, once per conversation, and follow its rules and examples:
+   `java -jar C:/path/to/app-all.jar explain`
+2. Write the model as a JSON file. Keep it next to the output so it can be edited and rebuilt later.
+3. Build:
+   - sprites: `java -jar C:/path/to/app-all.jar build sprite <model.json> <out-dir>`
+   - mesh: `java -jar C:/path/to/app-all.jar build obj <model.json> <out.obj>`
+4. If the exit code is not 0, read the error: it starts with the JSON path of the problem
+   (for example `solid.union[2].cylinder.radius`). Fix that spot and build again.
+   Exit code 1 means an invalid model file, 2 a wrong command line.
+5. Look at one or two of the PNGs to check the shape before reporting back.
+
+Put the output where the user asks; in a game project, usually its asset folder, such as
+`assets/sprites/<model>/`. If unsure, ask.
+````
+
+寫在 `CLAUDE.md` 時，不需要開頭 `---` 之間的那段，其餘內容照貼即可（同樣要改 jar 路徑）。
