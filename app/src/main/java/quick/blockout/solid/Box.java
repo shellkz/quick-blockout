@@ -1,8 +1,5 @@
 package quick.blockout.solid;
 
-import java.awt.Color;
-import quick.blockout.mesh.Mesh;
-
 /** An axis-aligned box centered on the origin in local space. */
 public final class Box extends Primitive {
 
@@ -15,11 +12,7 @@ public final class Box extends Primitive {
     }
 
     public Box(double sizeX, double sizeY, double sizeZ, Transform transform) {
-        this(sizeX, sizeY, sizeZ, transform, DEFAULT_COLOR);
-    }
-
-    private Box(double sizeX, double sizeY, double sizeZ, Transform transform, Color color) {
-        super(transform, color);
+        super(transform);
         if (!(sizeX > 0 && sizeY > 0 && sizeZ > 0)
                 || !Double.isFinite(sizeX) || !Double.isFinite(sizeY) || !Double.isFinite(sizeZ)) {
             throw new IllegalArgumentException("box sizes must be positive and finite");
@@ -41,25 +34,15 @@ public final class Box extends Primitive {
         return sizeZ;
     }
 
-    /** A copy of this box moved by (dx, dy, dz). */
     @Override
-    public Box translated(double dx, double dy, double dz) {
-        return new Box(sizeX, sizeY, sizeZ, transform().translate(dx, dy, dz), color());
+    public Box copy() {
+        return withStateOf(new Box(sizeX, sizeY, sizeZ));
     }
 
     @Override
-    public Box withColor(Color color) {
-        return new Box(sizeX, sizeY, sizeZ, transform(), color);
-    }
-
-    @Override
-    protected Mesh localMesh() {
+    FaceList localFaces() {
         double[] half = {sizeX / 2, sizeY / 2, sizeZ / 2};
-        float[] positions = new float[6 * 4 * 3];
-        float[] normals = new float[6 * 4 * 3];
-        int[] indices = new int[6 * 6];
-
-        int face = 0;
+        FaceList faces = new FaceList();
         for (int axis = 0; axis < 3; axis++) {
             for (int sign : new int[] {1, -1}) {
                 // Pick in-face axes u, v with u x v pointing along the face normal,
@@ -71,21 +54,17 @@ public final class Box extends Primitive {
                     u = v;
                     v = swap;
                 }
-                int[][] corners = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+                int[][] signs = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+                double[][] corners = new double[4][3];
                 for (int c = 0; c < 4; c++) {
-                    int base = (face * 4 + c) * 3;
-                    positions[base + axis] = (float) (sign * half[axis]);
-                    positions[base + u] = (float) (corners[c][0] * half[u]);
-                    positions[base + v] = (float) (corners[c][1] * half[v]);
-                    normals[base + axis] = sign;
+                    corners[c][axis] = sign * half[axis];
+                    corners[c][u] = signs[c][0] * half[u];
+                    corners[c][v] = signs[c][1] * half[v];
                 }
-                int first = face * 4;
-                int[] quad = {first, first + 1, first + 2, first, first + 2, first + 3};
-                System.arraycopy(quad, 0, indices, face * 6, 6);
-                face++;
+                faces.add(corners);
             }
         }
-        return new Mesh(positions, normals, indices);
+        return faces;
     }
 
     @Override

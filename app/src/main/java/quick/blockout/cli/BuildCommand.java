@@ -9,8 +9,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import quick.blockout.builder.JcsgMeshBuilder;
-import quick.blockout.builder.MeshBuilder;
 import quick.blockout.exporter.ObjExporter;
 import quick.blockout.exporter.ViewAngle;
 import quick.blockout.json.Json;
@@ -31,8 +29,6 @@ public final class BuildCommand implements Command {
     public static final int DEFAULT_SIZE = 64;
     public static final double DEFAULT_PITCH = 30;
     public static final int DEFAULT_DIRECTIONS = 8;
-
-    private final MeshBuilder builder = new JcsgMeshBuilder();
 
     @Override
     public String name() {
@@ -75,7 +71,7 @@ public final class BuildCommand implements Command {
         // Read the sprite settings before the slow build, so mistakes show up at once.
         Sprite sprite = format.equals("sprite") ? sprite(file) : null;
 
-        Mesh mesh = builder.build(solid);
+        Mesh mesh = solid.toMesh();
         if (mesh.isEmpty()) {
             throw new InputException("solid", "the model is empty (did a subtract cut away everything?)");
         }

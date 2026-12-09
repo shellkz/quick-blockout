@@ -1,7 +1,5 @@
 package quick.blockout.solid;
 
-import java.awt.Color;
-import quick.blockout.mesh.Mesh;
 
 /**
  * A box whose top can be a different size and shifted: the bottom is centered on the
@@ -19,8 +17,8 @@ public final class Frustum extends Primitive {
     private final double topWidth;
     private final double topDepth;
     private final double height;
-    private final double topOffsetX;
-    private final double topOffsetZ;
+    private double topOffsetX;
+    private double topOffsetZ;
 
     /** A frustum with its top centered over the bottom. */
     public Frustum(double bottomWidth, double bottomDepth, double topWidth, double topDepth,
@@ -30,13 +28,7 @@ public final class Frustum extends Primitive {
 
     public Frustum(double bottomWidth, double bottomDepth, double topWidth, double topDepth,
             double height, double topOffsetX, double topOffsetZ, Transform transform) {
-        this(bottomWidth, bottomDepth, topWidth, topDepth, height, topOffsetX, topOffsetZ,
-                transform, DEFAULT_COLOR);
-    }
-
-    private Frustum(double bottomWidth, double bottomDepth, double topWidth, double topDepth,
-            double height, double topOffsetX, double topOffsetZ, Transform transform, Color color) {
-        super(transform, color);
+        super(transform);
         if (!(bottomWidth > 0 && bottomDepth > 0) || !Double.isFinite(bottomWidth)
                 || !Double.isFinite(bottomDepth)) {
             throw new IllegalArgumentException("bottom sizes must be positive and finite");
@@ -48,16 +40,12 @@ public final class Frustum extends Primitive {
         if (!(height > 0) || !Double.isFinite(height)) {
             throw new IllegalArgumentException("height must be positive and finite");
         }
-        if (!Double.isFinite(topOffsetX) || !Double.isFinite(topOffsetZ)) {
-            throw new IllegalArgumentException("top offsets must be finite");
-        }
         this.bottomWidth = bottomWidth;
         this.bottomDepth = bottomDepth;
         this.topWidth = topWidth;
         this.topDepth = topDepth;
         this.height = height;
-        this.topOffsetX = topOffsetX;
-        this.topOffsetZ = topOffsetZ;
+        setTopOffset(topOffsetX, topOffsetZ);
     }
 
     public double bottomWidth() {
@@ -88,27 +76,24 @@ public final class Frustum extends Primitive {
         return topOffsetZ;
     }
 
-    /** A copy with the top shifted by (x, z) from the bottom's center. */
-    public Frustum withTopOffset(double x, double z) {
-        return new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height, x, z,
-                transform(), color());
-    }
-
-    /** A copy of this frustum moved by (dx, dy, dz). */
-    @Override
-    public Frustum translated(double dx, double dy, double dz) {
-        return new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height,
-                topOffsetX, topOffsetZ, transform().translate(dx, dy, dz), color());
+    /** Shifts the top by (x, z) from the bottom's center. */
+    public Frustum setTopOffset(double x, double z) {
+        if (!Double.isFinite(x) || !Double.isFinite(z)) {
+            throw new IllegalArgumentException("top offsets must be finite");
+        }
+        topOffsetX = x;
+        topOffsetZ = z;
+        return this;
     }
 
     @Override
-    public Frustum withColor(Color color) {
-        return new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height,
-                topOffsetX, topOffsetZ, transform(), color);
+    public Frustum copy() {
+        return withStateOf(new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height,
+                topOffsetX, topOffsetZ, Transform.IDENTITY));
     }
 
     @Override
-    protected Mesh localMesh() {
+    FaceList localFaces() {
         double by = -height / 2;
         double ty = height / 2;
         double bw = bottomWidth / 2;
@@ -135,7 +120,7 @@ public final class Frustum extends Primitive {
         faces.add(b1, b0, t0, t1); // back, -z
         faces.add(b2, b1, t1, t2); // right, +x
         faces.add(b0, b3, t3, t0); // left, -x
-        return faces.toMesh();
+        return faces;
     }
 
     @Override

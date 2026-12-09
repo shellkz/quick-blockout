@@ -1,7 +1,5 @@
 package quick.blockout.solid;
 
-import java.awt.Color;
-import quick.blockout.mesh.Mesh;
 
 /**
  * A UV sphere made of flat faces, centered on the origin in local space: {@code segments}
@@ -36,11 +34,7 @@ public final class Sphere extends Primitive {
     }
 
     public Sphere(double radius, int segments, int rings, Transform transform) {
-        this(radius, segments, rings, transform, DEFAULT_COLOR);
-    }
-
-    private Sphere(double radius, int segments, int rings, Transform transform, Color color) {
-        super(transform, color);
+        super(transform);
         if (!(radius > 0) || !Double.isFinite(radius)) {
             throw new IllegalArgumentException("radius must be positive and finite");
         }
@@ -67,19 +61,13 @@ public final class Sphere extends Primitive {
         return rings;
     }
 
-    /** A copy of this sphere moved by (dx, dy, dz). */
     @Override
-    public Sphere translated(double dx, double dy, double dz) {
-        return new Sphere(radius, segments, rings, transform().translate(dx, dy, dz), color());
+    public Sphere copy() {
+        return withStateOf(new Sphere(radius, segments, rings));
     }
 
     @Override
-    public Sphere withColor(Color color) {
-        return new Sphere(radius, segments, rings, transform(), color);
-    }
-
-    @Override
-    protected Mesh localMesh() {
+    FaceList localFaces() {
         // ring[j][i]: j = 0 is the top pole, j = rings the bottom one; all points of a
         // pole coincide, and FaceList turns the quads touching it into triangles.
         // Starting half a segment round puts a flat side toward +x and +z, as in Cylinder.
@@ -103,7 +91,7 @@ public final class Sphere extends Primitive {
                 faces.add(lower[i], upper[i], upper[next], lower[next]);
             }
         }
-        return faces.toMesh();
+        return faces;
     }
 
     @Override

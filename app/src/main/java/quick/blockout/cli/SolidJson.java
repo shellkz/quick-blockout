@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
+
 import quick.blockout.solid.Axis;
 import quick.blockout.solid.Box;
 import quick.blockout.solid.Cylinder;
@@ -158,6 +159,6 @@ public final class SolidJson {
             throw new InputException(f.path(), e.getMessage());
         }
         Color color = f.color("color", Primitive.DEFAULT_COLOR);
-        return primitive.translated(at[0], at[1], at[2]).withColor(color);
+        return primitive.translate(at[0], at[1], at[2]).setColor(color);
     }
 }

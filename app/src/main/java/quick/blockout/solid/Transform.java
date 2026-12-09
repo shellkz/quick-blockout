@@ -1,7 +1,5 @@
 package quick.blockout.solid;
 
-import quick.blockout.mesh.Mesh;
-
 /**
  * Scale, then translate: {@code p' = scale * p + translation}, per axis.
  * Scale factors must be positive (a negative one would turn the mesh inside out).
@@ -41,25 +39,13 @@ public record Transform(double tx, double ty, double tz, double sx, double sy, d
         return new Transform(tx * fx, ty * fy, tz * fz, sx * fx, sy * fy, sz * fz);
     }
 
-    public Mesh apply(Mesh mesh) {
-        float[] positions = mesh.positions();
-        float[] normals = mesh.normals();
-        for (int i = 0; i < positions.length; i += 3) {
-            positions[i] = (float) (positions[i] * sx + tx);
-            positions[i + 1] = (float) (positions[i + 1] * sy + ty);
-            positions[i + 2] = (float) (positions[i + 2] * sz + tz);
+    /** This transform with its translation replaced by (x, y, z); the scale is kept. */
+    public Transform withTranslation(double x, double y, double z) {
+        return new Transform(x, y, z, sx, sy, sz);
+    }
 
-            // Normals scale by the inverse, then are renormalized.
-            double nx = normals[i] / sx;
-            double ny = normals[i + 1] / sy;
-            double nz = normals[i + 2] / sz;
-            double length = Math.sqrt(nx * nx + ny * ny + nz * nz);
-            if (length > 0) {
-                normals[i] = (float) (nx / length);
-                normals[i + 1] = (float) (ny / length);
-                normals[i + 2] = (float) (nz / length);
-            }
-        }
-        return new Mesh(positions, normals, mesh.colors(), mesh.indices());
+    /** The point {@code p} {x, y, z} moved by this transform, as a new array. */
+    public double[] apply(double[] p) {
+        return new double[] {p[0] * sx + tx, p[1] * sy + ty, p[2] * sz + tz};
     }
 }
