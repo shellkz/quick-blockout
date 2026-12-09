@@ -13,7 +13,6 @@ import quick.blockout.solid.Frustum;
 import quick.blockout.solid.Primitive;
 import quick.blockout.solid.Solid;
 import quick.blockout.solid.Sphere;
-import quick.blockout.solid.Transform;
 
 /**
  * Turns the JSON form of a solid tree into a {@link Solid}. Each node is an object with
@@ -117,7 +116,7 @@ public final class SolidJson {
         double height = f.number("height");
         int segments = f.integer("segments", DEFAULT_CYLINDER_SEGMENTS);
         Axis axis = axis(f);
-        return place(f, () -> new Cylinder(bottom, top, height, segments, axis, Transform.IDENTITY));
+        return place(f, () -> new Cylinder(bottom, top, height, segments, axis));
     }
 
     private static Solid frustum(Fields f) {
@@ -125,8 +124,8 @@ public final class SolidJson {
         double[] top = f.numbers("top", 2);
         double height = f.number("height");
         double[] offset = f.numbers("topOffset", 0, 0);
-        return place(f, () -> new Frustum(bottom[0], bottom[1], top[0], top[1], height,
-                offset[0], offset[1], Transform.IDENTITY));
+        return place(f, () -> new Frustum(bottom[0], bottom[1], top[0], top[1], height)
+                .setTopOffset(offset[0], offset[1]));
     }
 
     private static Solid sphere(Fields f) {

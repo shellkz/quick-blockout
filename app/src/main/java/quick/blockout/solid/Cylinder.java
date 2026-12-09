@@ -20,17 +20,17 @@ public final class Cylinder extends Primitive {
 
     /** A standing cylinder. */
     public Cylinder(double radius, double height, int segments) {
-        this(radius, radius, height, segments, Axis.Y, Transform.IDENTITY);
+        this(radius, radius, height, segments, Axis.Y);
     }
 
     /** A cylinder lying along {@code axis}; {@code height} is its length along that axis. */
     public Cylinder(double radius, double height, int segments, Axis axis) {
-        this(radius, radius, height, segments, axis, Transform.IDENTITY);
+        this(radius, radius, height, segments, axis);
     }
 
+    /** A tapered cylinder (a cone if one radius is 0) along {@code axis}. */
     public Cylinder(double bottomRadius, double topRadius, double height, int segments,
-            Axis axis, Transform transform) {
-        super(transform);
+            Axis axis) {
         if (!(bottomRadius >= 0 && topRadius >= 0) || !Double.isFinite(bottomRadius)
                 || !Double.isFinite(topRadius)) {
             throw new IllegalArgumentException("radii must be zero or more and finite");
@@ -73,8 +73,7 @@ public final class Cylinder extends Primitive {
 
     @Override
     public Cylinder copy() {
-        return withStateOf(new Cylinder(bottomRadius, topRadius, height, segments, axis,
-                Transform.IDENTITY));
+        return withStateOf(new Cylinder(bottomRadius, topRadius, height, segments, axis));
     }
 
     @Override
@@ -110,6 +109,6 @@ public final class Cylinder extends Primitive {
     @Override
     public String toString() {
         return "Cylinder[r=" + bottomRadius + ".." + topRadius + ", h=" + height
-                + ", segments=" + segments + ", axis=" + axis + ", " + transform() + "]";
+                + ", segments=" + segments + ", axis=" + axis + ", " + stateText() + "]";
     }
 }

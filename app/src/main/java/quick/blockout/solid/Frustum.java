@@ -23,12 +23,6 @@ public final class Frustum extends Primitive {
     /** A frustum with its top centered over the bottom. */
     public Frustum(double bottomWidth, double bottomDepth, double topWidth, double topDepth,
             double height) {
-        this(bottomWidth, bottomDepth, topWidth, topDepth, height, 0, 0, Transform.IDENTITY);
-    }
-
-    public Frustum(double bottomWidth, double bottomDepth, double topWidth, double topDepth,
-            double height, double topOffsetX, double topOffsetZ, Transform transform) {
-        super(transform);
         if (!(bottomWidth > 0 && bottomDepth > 0) || !Double.isFinite(bottomWidth)
                 || !Double.isFinite(bottomDepth)) {
             throw new IllegalArgumentException("bottom sizes must be positive and finite");
@@ -45,7 +39,6 @@ public final class Frustum extends Primitive {
         this.topWidth = topWidth;
         this.topDepth = topDepth;
         this.height = height;
-        setTopOffset(topOffsetX, topOffsetZ);
     }
 
     public double bottomWidth() {
@@ -88,8 +81,8 @@ public final class Frustum extends Primitive {
 
     @Override
     public Frustum copy() {
-        return withStateOf(new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height,
-                topOffsetX, topOffsetZ, Transform.IDENTITY));
+        return withStateOf(new Frustum(bottomWidth, bottomDepth, topWidth, topDepth, height)
+                .setTopOffset(topOffsetX, topOffsetZ));
     }
 
     @Override
@@ -127,6 +120,6 @@ public final class Frustum extends Primitive {
     public String toString() {
         return "Frustum[bottom " + bottomWidth + " x " + bottomDepth + ", top " + topWidth + " x "
                 + topDepth + " offset (" + topOffsetX + ", " + topOffsetZ + "), h=" + height
-                + ", " + transform() + "]";
+                + ", " + stateText() + "]";
     }
 }

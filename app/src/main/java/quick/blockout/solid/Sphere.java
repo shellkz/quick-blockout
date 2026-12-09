@@ -30,11 +30,6 @@ public final class Sphere extends Primitive {
     }
 
     public Sphere(double radius, int segments, int rings) {
-        this(radius, segments, rings, Transform.IDENTITY);
-    }
-
-    public Sphere(double radius, int segments, int rings, Transform transform) {
-        super(transform);
         if (!(radius > 0) || !Double.isFinite(radius)) {
             throw new IllegalArgumentException("radius must be positive and finite");
         }
@@ -96,6 +91,6 @@ public final class Sphere extends Primitive {
 
     @Override
     public String toString() {
-        return "Sphere[r=" + radius + ", " + segments + " x " + rings + ", " + transform() + "]";
+        return "Sphere[r=" + radius + ", " + segments + " x " + rings + ", " + stateText() + "]";
     }
 }

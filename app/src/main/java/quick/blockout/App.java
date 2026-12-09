@@ -22,7 +22,6 @@ import quick.blockout.solid.Cylinder;
 import quick.blockout.solid.Frustum;
 import quick.blockout.solid.Solid;
 import quick.blockout.solid.Sphere;
-import quick.blockout.solid.Transform;
 
 public class App {
 
@@ -413,7 +412,7 @@ public class App {
         }
 
         // A cone along z: the tip (top radius 0) is at the +z end, pointing forward.
-        snowman = snowman.union(new Cylinder(noseRadius, 0, noseLength, 8, Axis.Z, Transform.IDENTITY)
+        snowman = snowman.union(new Cylinder(noseRadius, 0, noseLength, 8, Axis.Z)
                 .translate(0, headY, noseBaseZ + noseLength / 2)
                 .setColor(carrot));
         return snowman;

@@ -8,11 +8,6 @@ public final class Box extends Primitive {
     private final double sizeZ;
 
     public Box(double sizeX, double sizeY, double sizeZ) {
-        this(sizeX, sizeY, sizeZ, Transform.IDENTITY);
-    }
-
-    public Box(double sizeX, double sizeY, double sizeZ, Transform transform) {
-        super(transform);
         if (!(sizeX > 0 && sizeY > 0 && sizeZ > 0)
                 || !Double.isFinite(sizeX) || !Double.isFinite(sizeY) || !Double.isFinite(sizeZ)) {
             throw new IllegalArgumentException("box sizes must be positive and finite");
@@ -69,6 +64,6 @@ public final class Box extends Primitive {
 
     @Override
     public String toString() {
-        return "Box[" + sizeX + " x " + sizeY + " x " + sizeZ + ", " + transform() + "]";
+        return "Box[" + sizeX + " x " + sizeY + " x " + sizeZ + ", " + stateText() + "]";
     }
 }
