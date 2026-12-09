@@ -49,7 +49,7 @@
 ````markdown
 ---
 name: quick-blockout
-description: Build simple 3D blockout models (props, vehicles, buildings, characters made of basic shapes) and render them as pixel-art sprite PNGs from several angles, or export an OBJ mesh. Use when the user wants a sprite, a blockout, or a low-poly placeholder model made from boxes, cylinders, frustums and spheres.
+description: Build simple 3D blockout models (props, vehicles, buildings, characters made of basic shapes) and render them as pixel-art sprite PNGs from several angles, or export an OBJ mesh. Use when the user wants a sprite, a blockout, or a low-poly placeholder model made from boxes, cylinders, frustums and spheres, or a variant of a model made this way before.
 ---
 
 # quick-blockout
@@ -74,6 +74,13 @@ Relative paths in the arguments are resolved from the current directory.
    (for example `solid.union[2].cylinder.radius`). Fix that spot and build again.
    Exit code 1 means an invalid model file, 2 a wrong command line.
 5. Look at one or two of the PNGs to check the shape before reporting back.
+
+## Variants
+
+When the user asks for a variant of an existing model (for example "the signpost, but
+with a square sign"), copy its JSON to a new file named after the variant, change only
+the parts asked for, and build it into its own output folder. Leave the original JSON
+and its sprites as they are, unless the user asks to change the original.
 
 Put the output where the user asks; in a game project, usually its asset folder, such as
 `assets/sprites/<model>/`. If unsure, ask.
