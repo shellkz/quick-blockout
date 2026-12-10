@@ -48,6 +48,46 @@ public abstract non-sealed class Primitive extends Solid {
         return this;
     }
 
+    /**
+     * Turns this shape about its own center by (x, y, z) degrees, replacing any earlier
+     * rotation: about the world X axis first, then Y, then Z, counter-clockwise seen from
+     * the positive end of each axis. Its position stays where it is.
+     */
+    public Primitive setRotation(double x, double y, double z) {
+        transform = transform.withRotation(x, y, z);
+        return this;
+    }
+
+    /** The distance from {@code from} to {@code to}, checked to be positive and finite. */
+    static double length(double[] from, double[] to) {
+        double length = Math.sqrt(sq(to[0] - from[0]) + sq(to[1] - from[1]) + sq(to[2] - from[2]));
+        if (!(length > 0) || !Double.isFinite(length)) {
+            throw new IllegalArgumentException("from and to must be different finite points");
+        }
+        return length;
+    }
+
+    /**
+     * Turns this shape so its local +y runs from {@code from} to {@code to}, and puts its
+     * center halfway between them. The local x axis stays horizontal (no roll), so a
+     * box's x size stays level. For a shape built centered on the origin with its
+     * length along y, the ends of that length land on the two points.
+     */
+    void placeAlong(double[] from, double[] to) {
+        double dx = to[0] - from[0];
+        double dy = to[1] - from[1];
+        double dz = to[2] - from[2];
+        // Rotate X by a, then Y by b: +y goes to (sin a sin b, cos a, sin a cos b).
+        double a = Math.toDegrees(Math.atan2(Math.sqrt(dx * dx + dz * dz), dy));
+        double b = Math.toDegrees(Math.atan2(dx, dz));
+        transform = transform.withRotation(a, b, 0).withTranslation(
+                (from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
+    }
+
+    private static double sq(double v) {
+        return v * v;
+    }
+
     /** Sets this shape's color; its alpha is ignored. */
     public Primitive setColor(Color color) {
         this.color = Objects.requireNonNull(color, "color");

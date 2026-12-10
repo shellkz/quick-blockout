@@ -32,7 +32,7 @@ public final class ExplainCommand implements Command {
             - The model's front faces +z. Sprite yaw 0 looks at the front, yaw 90 from +x.
             - Every shape is centered on its own origin; "at" moves its center. To stand
               a shape on the ground, set its center y to half its height.
-            - There is no rotation: shapes only stand along Y or lie along X or Z.
+            - "rotate" turns a shape about its own center; "at" stays its center.
 
             FILE
               { "solid": <node>, "sprite": { ...settings... } }
@@ -40,19 +40,20 @@ public final class ExplainCommand implements Command {
 
             NODES: each node is an object with exactly one key.
               {"box":      {"size": [x, y, z]}}
-              {"cylinder": {"radius": r, "height": h, "axis": "Y", "segments": 12}}
+              {"cylinder": {"radius": r, "height": h, "segments": 12}}
               {"frustum":  {"bottom": [w, d], "top": [w, d], "height": h, "topOffset": [x, z]}}
               {"sphere":   {"radius": r, "segments": 12, "rings": 6}}
               {"union":    [node, node, ...]}      all of them joined
               {"subtract": [node, cutter, ...]}    the first node minus all the others
             Every shape also takes
               "at": [x, y, z]       center position, default [0, 0, 0]
+              "rotate": [x, y, z]   degrees, default [0, 0, 0]; see ROTATE
               "color": "#rrggbb"    or [r, g, b] with 0..255; default beige #d9ccb8
+            box and cylinder can be placed by two end points instead (see FROM / TO).
             cylinder
-              "height" is the length along "axis" ("X", "Y" or "Z"; default "Y").
-              Use "bottomRadius" and "topRadius" instead of "radius" for a tapered
-              cylinder; a radius of 0 makes a cone. "bottom" is the negative end of the
-              axis, so with axis "Z" and topRadius 0 the tip points forward (+z).
+              Stands along Y: "height" runs from the bottom (-y) to the top (+y). Use
+              "bottomRadius" and "topRadius" instead of "radius" for a tapered
+              cylinder; a radius of 0 makes a cone.
               Default 12 segments; few segments make a prism (3 = triangular, 6 = hexagonal).
             frustum
               A box whose top may differ in size: widths along x, depths along z.
@@ -62,6 +63,29 @@ public final class ExplainCommand implements Command {
             sphere
               Default 12 x 6. Giving only "segments" sets rings to segments / 2.
               Its bottom is a point: a ball on the ground has its center at y = radius.
+
+            ROTATE
+              Degrees about the world axes, applied X first, then Y, then Z. Positive
+              turns counter-clockwise seen from the + end of the axis. Sizes are given
+              before rotating: a cylinder's "height" stays its length.
+              Lay a cylinder or cone down (where its top end then points):
+                [90, 0, 0] -> +z (forward)    [-90, 0, 0] -> -z
+                [0, 0, -90] -> +x (right)     [0, 0, 90] -> -x
+              Tilt: [0, 0, 15] leans the top 15 degrees toward -x. Turn around the
+              vertical: [0, 45, 0]. Prefer turning about one axis; with two or more,
+              remember the order X, Y, Z.
+
+            FROM / TO: a box or cylinder between two points
+              {"cylinder": {"radius": r, "from": [x, y, z], "to": [x, y, z]}}
+              {"box":      {"size": [w, t], "from": [x, y, z], "to": [x, y, z]}}
+              The length runs from "from" to "to"; the end faces are centered on the
+              two points and square to the line. They replace "at", "rotate" and
+              "height" (and a box's y size: its "size" is then [width, thickness]).
+              A box's width stays level, so a board leaning on a wall lies flat
+              against it. A cylinder's "bottomRadius" end is at "from".
+              Use them for anything slanted: leaning poles and boards, ladders,
+              braces, pipes. Let the ends sink a little into what they rest on (the
+              ground, a wall): the tilted end faces leave a gap otherwise.
 
             SPRITE SETTINGS (all optional)
               "size": 64          width and height in pixels; the model is fit to the image
@@ -84,14 +108,18 @@ public final class ExplainCommand implements Command {
             TIPS
             - Blockout means a few big shapes, not detail. Keep sizes roughly real, and
               exaggerate the parts that should read at sprite size.
+            - Sloped roofs: use a frustum, not "rotate". top [w, 0] makes a gable; add
+              "topOffset" to move the ridge to one edge for a single slope.
+            - Slanted poles, boards and beams: use "from" / "to", not "rotate"; no
+              angles or lengths to work out.
             - Shapes that should join must overlap a little (0.01-0.05 m).
             - A cutter should poke out past the surface it cuts (about 0.05 m), or a thin
               skin may be left.
             - A cut face takes the cutter's color: color a cutter for the inside of the
               hole (dark wheel arches, glass in a window recess).
-            - Radii go to the corners of the polygon. A wheel (cylinder along X or Z with
-              segments a multiple of 4) has a flat side down; it touches the ground when
-              its center is at y = radius * cos(180 / segments degrees).
+            - Radii go to the corners of the polygon. A wheel (a cylinder laid along X or
+              Z, segments a multiple of 4) has a flat side down; it touches the ground
+              when its center is at y = radius * cos(180 / segments degrees).
             - Keep round shapes at 10+ segments when edges are on, or every face gets a line.
 
             EXAMPLE 1: an arch with a round top (build sprite, 64 px)
@@ -101,7 +129,7 @@ public final class ExplainCommand implements Command {
                 {"subtract": [
                   {"box": {"size": [4, 3, 1], "at": [0, 1.5, 0], "color": "#b8a58c"}},
                   {"box": {"size": [1.96, 1.6, 2], "at": [0, 0.7, 0], "color": "#7a6a58"}},
-                  {"cylinder": {"radius": 1, "height": 2, "axis": "Z", "segments": 16,
+                  {"cylinder": {"radius": 1, "height": 2, "segments": 16, "rotate": [90, 0, 0],
                                 "at": [0, 1.5, 0], "color": "#7a6a58"}}
                 ]},
                 {"box": {"size": [4.4, 0.4, 1.2], "at": [0, 3.18, 0], "color": "#9c8b76"}}
@@ -114,12 +142,12 @@ public final class ExplainCommand implements Command {
               "solid": {"union": [
                 {"sphere": {"radius": 0.35, "at": [0, 0.35, 0], "color": "#ebf0f5"}},
                 {"sphere": {"radius": 0.22, "at": [0, 0.86, 0], "color": "#ebf0f5"}},
-                {"cylinder": {"radius": 0.03, "height": 0.04, "axis": "Z", "segments": 8,
+                {"cylinder": {"radius": 0.03, "height": 0.04, "segments": 8, "rotate": [90, 0, 0],
                               "at": [-0.07, 0.93, 0.18], "color": "#1e1e23"}},
-                {"cylinder": {"radius": 0.03, "height": 0.04, "axis": "Z", "segments": 8,
+                {"cylinder": {"radius": 0.03, "height": 0.04, "segments": 8, "rotate": [90, 0, 0],
                               "at": [0.07, 0.93, 0.18], "color": "#1e1e23"}},
                 {"cylinder": {"bottomRadius": 0.035, "topRadius": 0, "height": 0.15,
-                              "axis": "Z", "segments": 8,
+                              "segments": 8, "rotate": [90, 0, 0],
                               "at": [0, 0.86, 0.225], "color": "#e67828"}}
               ]}
             }

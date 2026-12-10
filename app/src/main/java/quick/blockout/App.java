@@ -18,7 +18,6 @@ import quick.blockout.exporter.ObjExporter;
 import quick.blockout.exporter.SpriteExporter;
 import quick.blockout.exporter.ViewAngle;
 import quick.blockout.mesh.Mesh;
-import quick.blockout.solid.Axis;
 import quick.blockout.solid.Box;
 import quick.blockout.solid.Cylinder;
 import quick.blockout.solid.Frustum;
@@ -147,7 +146,8 @@ public class App {
         for (int sz : new int[] {-1, 1}) {
             double axleZ = sz * wheelBase / 2;
             for (int sx : new int[] {-1, 1}) {
-                car = car.subtract(new Cylinder(archRadius, archDepth + 0.1, 16, Axis.X)
+                car = car.subtract(new Cylinder(archRadius, archDepth + 0.1, 16)
+                        .setRotation(0, 0, -90)
                         .translate(sx * archX, axleY, axleZ)
                         .setColor(silver));
             }
@@ -162,12 +162,14 @@ public class App {
 
         for (int sz : new int[] {-1, 1}) {
             for (int sx : new int[] {-1, 1}) {
-                car = car.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments, Axis.X)
+                car = car.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments)
+                        .setRotation(0, 0, -90)
                         .translate(sx * wheelX, axleY, sz * wheelBase / 2)
                         .setColor(tire));
                 // Hubcap: a thin disc in the middle of the tire's outer face.
                 double hubX = wheelX + wheelWidth / 2;
-                car = car.union(new Cylinder(hubRadius, hubThickness, wheelSegments, Axis.X)
+                car = car.union(new Cylinder(hubRadius, hubThickness, wheelSegments)
+                        .setRotation(0, 0, -90)
                         .translate(sx * hubX, axleY, sz * wheelBase / 2)
                         .setColor(silver));
             }
@@ -260,7 +262,8 @@ public class App {
                     .translate(sx * wheelX, trayTop + uprightHeight / 2, uprightZ)
                     .setColor(metal));
         }
-        cart = cart.union(new Cylinder(handleRadius, 2 * wheelX + 0.15, 8, Axis.X)
+        cart = cart.union(new Cylinder(handleRadius, 2 * wheelX + 0.15, 8)
+                .setRotation(0, 0, -90)
                 .translate(0, handleY, uprightZ)
                 .setColor(plastic));
 
@@ -269,7 +272,8 @@ public class App {
         double axleY = wheelRadius * Math.cos(Math.PI / wheelSegments);
         for (int sz : new int[] {-1, 1}) {
             for (int sx : new int[] {-1, 1}) {
-                cart = cart.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments, Axis.X)
+                cart = cart.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments)
+                        .setRotation(0, 0, -90)
                         .translate(sx * wheelX, axleY, sz * wheelZ)
                         .setColor(tire));
             }
@@ -335,7 +339,8 @@ public class App {
         double archX = width / 2 - archDepth / 2 + 0.05;
         for (double axleZ : new double[] {frontAxleZ, rearAxleZ}) {
             for (int sx : new int[] {-1, 1}) {
-                bus = bus.subtract(new Cylinder(archRadius, archDepth + 0.1, 20, Axis.X)
+                bus = bus.subtract(new Cylinder(archRadius, archDepth + 0.1, 20)
+                        .setRotation(0, 0, -90)
                         .translate(sx * archX, axleY, axleZ)
                         .setColor(arch));
             }
@@ -371,7 +376,8 @@ public class App {
         double wheelX = width / 2 - wheelInset - wheelWidth / 2;
         for (double axleZ : new double[] {frontAxleZ, rearAxleZ}) {
             for (int sx : new int[] {-1, 1}) {
-                bus = bus.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments, Axis.X)
+                bus = bus.union(new Cylinder(wheelRadius, wheelWidth, wheelSegments)
+                        .setRotation(0, 0, -90)
                         .translate(sx * wheelX, axleY, axleZ)
                         .setColor(tire));
             }
@@ -410,13 +416,15 @@ public class App {
                 .setColor(snow));
 
         for (int sx : new int[] {-1, 1}) {
-            snowman = snowman.union(new Cylinder(eyeRadius, eyeThickness, 8, Axis.Z)
+            snowman = snowman.union(new Cylinder(eyeRadius, eyeThickness, 8)
+                    .setRotation(90, 0, 0)
                     .translate(sx * eyeX, headY + eyeUp, eyeZ)
                     .setColor(coal));
         }
 
         // A cone along z: the tip (top radius 0) is at the +z end, pointing forward.
-        snowman = snowman.union(new Cylinder(noseRadius, 0, noseLength, 8, Axis.Z)
+        snowman = snowman.union(new Cylinder(noseRadius, 0, noseLength, 8)
+                .setRotation(90, 0, 0)
                 .translate(0, headY, noseBaseZ + noseLength / 2)
                 .setColor(carrot));
         return snowman;

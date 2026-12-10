@@ -24,7 +24,7 @@
     "solid": { "union": [
       { "sphere": { "radius": 0.35, "at": [0, 0.35, 0], "color": "#ebf0f5" } },
       { "subtract": [ { "box": { "size": [1, 1, 1] } },
-                      { "cylinder": { "radius": 0.3, "height": 2, "axis": "X" } } ] }
+                      { "cylinder": { "radius": 0.3, "height": 2, "rotate": [0, 0, 90] } } ] }
     ] } }
   ```
 ## 2. 透過cli存取

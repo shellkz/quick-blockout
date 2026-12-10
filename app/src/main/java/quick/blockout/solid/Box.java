@@ -17,6 +17,17 @@ public final class Box extends Primitive {
         this.sizeZ = sizeZ;
     }
 
+    /**
+     * A beam from {@code from} to {@code to}: its length runs between the two points (the
+     * end faces are centered on them and square to the line), {@code sizeX} is its width,
+     * kept level, and {@code sizeZ} its thickness across the other way.
+     */
+    public static Box between(double[] from, double[] to, double sizeX, double sizeZ) {
+        Box box = new Box(sizeX, length(from, to), sizeZ);
+        box.placeAlong(from, to);
+        return box;
+    }
+
     public double sizeX() {
         return sizeX;
     }

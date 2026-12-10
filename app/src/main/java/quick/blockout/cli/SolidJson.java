@@ -1,12 +1,9 @@
 package quick.blockout.cli;
 
-import java.awt.Color;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import quick.blockout.solid.Axis;
 import quick.blockout.solid.Box;
 import quick.blockout.solid.Cylinder;
 import quick.blockout.solid.Frustum;
@@ -23,7 +20,8 @@ import quick.blockout.solid.Sphere;
  * {"union": [node, ...]}  {"subtract": [node, cutter, ...]}
  * </pre>
  *
- * Shapes also take "at" (center) and "color". Value checks are left to the shapes'
+ * Shapes also take "at" (center), "rotate" (degrees about X, Y, Z) and "color"; a box or
+ * cylinder can instead be placed by "from" and "to", its two end points. Value checks are left to the shapes'
  * constructors; their messages are passed on with the node's path in front.
  */
 public final class SolidJson {
@@ -33,12 +31,13 @@ public final class SolidJson {
     private static final List<String> TYPES =
             List.of("box", "cylinder", "frustum", "sphere", "union", "subtract");
 
-    private static final List<String> BOX = List.of("size", "at", "color");
+    private static final List<String> BOX = List.of("size", "from", "to", "at", "rotate", "color");
     private static final List<String> CYLINDER = List.of("radius", "bottomRadius", "topRadius",
-            "height", "axis", "segments", "at", "color");
+            "height", "segments", "from", "to", "at", "rotate", "color");
     private static final List<String> FRUSTUM = List.of("bottom", "top", "height", "topOffset",
-            "at", "color");
-    private static final List<String> SPHERE = List.of("radius", "segments", "rings", "at", "color");
+            "at", "rotate", "color");
+    private static final List<String> SPHERE = List.of("radius", "segments", "rings", "at", "rotate",
+            "color");
 
     private SolidJson() {
     }
@@ -92,6 +91,16 @@ public final class SolidJson {
     }
 
     private static Solid box(Fields f) {
+        if (fromTo(f)) {
+            if (f.get("size") instanceof List<?> list && list.size() == 3) {
+                throw new InputException(f.path("size"), "with \"from\" and \"to\", size is "
+                        + "[width, thickness]: the length comes from the two points");
+            }
+            double[] size = f.numbers("size", 2);
+            double[] from = f.numbers("from", 3);
+            double[] to = f.numbers("to", 3);
+            return color(f, made(f, () -> Box.between(from, to, size[0], size[1])));
+        }
         double[] size = f.numbers("size", 3);
         return place(f, () -> new Box(size[0], size[1], size[2]));
     }
@@ -113,10 +122,14 @@ public final class SolidJson {
             throw new InputException(f.path(), "missing field \"radius\" (or \"bottomRadius\" "
                     + "and \"topRadius\")");
         }
-        double height = f.number("height");
         int segments = f.integer("segments", DEFAULT_CYLINDER_SEGMENTS);
-        Axis axis = axis(f);
-        return place(f, () -> new Cylinder(bottom, top, height, segments, axis));
+        if (fromTo(f)) {
+            double[] from = f.numbers("from", 3);
+            double[] to = f.numbers("to", 3);
+            return color(f, made(f, () -> Cylinder.between(from, to, bottom, top, segments)));
+        }
+        double height = f.number("height");
+        return place(f, () -> new Cylinder(bottom, top, height, segments));
     }
 
     private static Solid frustum(Fields f) {
@@ -136,28 +149,44 @@ public final class SolidJson {
         return place(f, () -> new Sphere(radius, segments, rings));
     }
 
-    private static Axis axis(Fields f) {
-        String name = f.string("axis", "Y");
-        try {
-            return Axis.valueOf(name.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new InputException(f.path("axis"), "expected \"X\", \"Y\" or \"Z\", got \"" + name + "\"");
+    /**
+     * Whether this shape is placed by "from" and "to" (both needed), which take the place
+     * of "at", "rotate" and the length ("height", or a box's y size).
+     */
+    private static boolean fromTo(Fields f) {
+        if (!f.has("from") && !f.has("to")) {
+            return false;
         }
+        if (!f.has("from") || !f.has("to")) {
+            throw new InputException(f.path(), "give both \"from\" and \"to\"");
+        }
+        for (String key : List.of("at", "rotate", "height")) {
+            if (f.has(key)) {
+                throw new InputException(f.path(key), "\"from\" and \"to\" already place the shape: "
+                        + "leave out \"" + key + "\"");
+            }
+        }
+        return true;
     }
 
-    /**
-     * Makes the shape, then moves it to "at" and colors it. A constructor's complaint
-     * about a value becomes an error at this node's path.
-     */
+    /** Makes the shape, then turns it by "rotate", moves it to "at" and colors it. */
     private static Solid place(Fields f, Supplier<Primitive> shape) {
         double[] at = f.numbers("at", 0, 0, 0);
-        Primitive primitive;
+        double[] rotate = f.numbers("rotate", 0, 0, 0);
+        return color(f, made(f, shape).setRotation(rotate[0], rotate[1], rotate[2])
+                .translate(at[0], at[1], at[2]));
+    }
+
+    /** Makes the shape; a constructor's complaint about a value becomes an error at this node. */
+    private static Primitive made(Fields f, Supplier<Primitive> shape) {
         try {
-            primitive = shape.get();
+            return shape.get();
         } catch (IllegalArgumentException e) {
             throw new InputException(f.path(), e.getMessage());
         }
-        Color color = f.color("color", Primitive.DEFAULT_COLOR);
-        return primitive.translate(at[0], at[1], at[2]).setColor(color);
+    }
+
+    private static Solid color(Fields f, Primitive primitive) {
+        return primitive.setColor(f.color("color", Primitive.DEFAULT_COLOR));
     }
 }

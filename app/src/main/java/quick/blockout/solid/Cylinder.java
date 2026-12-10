@@ -1,14 +1,12 @@
 package quick.blockout.solid;
 
-import java.util.Objects;
-
 /**
- * A cylinder made of flat sides, centered on the origin in local space, running along
- * {@link Axis} (Y, standing up, by default).
+ * A cylinder made of flat sides, centered on the origin in local space, standing along
+ * Y. To lay it down, rotate it ({@link #setRotation}).
  *
  * <p>The two ends can have different radii: a top radius of 0 makes a cone, and few
  * segments make a prism (3 for a triangular prism, 6 for a hexagonal one). The "bottom"
- * end is at the negative end of the axis. Radii are to the corners.
+ * end is at -y before any rotation. Radii are to the corners.
  */
 public final class Cylinder extends Primitive {
 
@@ -16,21 +14,14 @@ public final class Cylinder extends Primitive {
     private final double topRadius;
     private final double height;
     private final int segments;
-    private final Axis axis;
 
     /** A standing cylinder. */
     public Cylinder(double radius, double height, int segments) {
-        this(radius, radius, height, segments, Axis.Y);
+        this(radius, radius, height, segments);
     }
 
-    /** A cylinder lying along {@code axis}; {@code height} is its length along that axis. */
-    public Cylinder(double radius, double height, int segments, Axis axis) {
-        this(radius, radius, height, segments, axis);
-    }
-
-    /** A tapered cylinder (a cone if one radius is 0) along {@code axis}. */
-    public Cylinder(double bottomRadius, double topRadius, double height, int segments,
-            Axis axis) {
+    /** A tapered cylinder (a cone if one radius is 0). */
+    public Cylinder(double bottomRadius, double topRadius, double height, int segments) {
         if (!(bottomRadius >= 0 && topRadius >= 0) || !Double.isFinite(bottomRadius)
                 || !Double.isFinite(topRadius)) {
             throw new IllegalArgumentException("radii must be zero or more and finite");
@@ -48,7 +39,17 @@ public final class Cylinder extends Primitive {
         this.topRadius = topRadius;
         this.height = height;
         this.segments = segments;
-        this.axis = Objects.requireNonNull(axis, "axis");
+    }
+
+    /**
+     * A cylinder (tapered if the radii differ) whose bottom end is centered on
+     * {@code from} and top end on {@code to}; the ends are square to the line between them.
+     */
+    public static Cylinder between(double[] from, double[] to, double bottomRadius,
+            double topRadius, int segments) {
+        Cylinder cylinder = new Cylinder(bottomRadius, topRadius, length(from, to), segments);
+        cylinder.placeAlong(from, to);
+        return cylinder;
     }
 
     public double bottomRadius() {
@@ -67,18 +68,14 @@ public final class Cylinder extends Primitive {
         return segments;
     }
 
-    public Axis axis() {
-        return axis;
-    }
-
     @Override
     public Cylinder copy() {
-        return withStateOf(new Cylinder(bottomRadius, topRadius, height, segments, axis));
+        return withStateOf(new Cylinder(bottomRadius, topRadius, height, segments));
     }
 
     @Override
     FaceList localFaces() {
-        // Built standing on Y, then turned to the axis. Starting half a segment round
+        // Starting half a segment round
         // puts a flat side, not a corner, toward +x; with 4 segments the sides line up
         // with the axes like a box.
         double[][] bottom = new double[segments][];
@@ -87,8 +84,8 @@ public final class Cylinder extends Primitive {
             double angle = Math.PI / segments + 2 * Math.PI * i / segments;
             double cos = Math.cos(angle);
             double sin = Math.sin(angle);
-            bottom[i] = axis.fromY(bottomRadius * cos, -height / 2, bottomRadius * sin);
-            top[i] = axis.fromY(topRadius * cos, height / 2, topRadius * sin);
+            bottom[i] = new double[] {bottomRadius * cos, -height / 2, bottomRadius * sin};
+            top[i] = new double[] {topRadius * cos, height / 2, topRadius * sin};
         }
 
         FaceList faces = new FaceList();
@@ -109,6 +106,6 @@ public final class Cylinder extends Primitive {
     @Override
     public String toString() {
         return "Cylinder[r=" + bottomRadius + ".." + topRadius + ", h=" + height
-                + ", segments=" + segments + ", axis=" + axis + ", " + stateText() + "]";
+                + ", segments=" + segments + ", " + stateText() + "]";
     }
 }
