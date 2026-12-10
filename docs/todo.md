@@ -4,15 +4,18 @@
 - [x] 可打側面光，不然圓柱從背面打光都是黑的
 - [x] 渲染統一尺度(ppu/fill mode)：Solid用公尺定義，根據設定的PPU，決定繪製出物件的大小。
 - [x] SpriteExporter可以輸出sprite sheet
+
 # 建模表現力
 - [x] transform旋轉 比如直立橫躺圓柱：目前從局部原點中心旋轉不好用，而且union/substract也不能旋轉。
-- [ ] intersect：呈現車窗。
-	union(substract(carbody, windowcut), intersect(carbody, windowcut))
+- [x] paint呈現車窗：`{"paint": {"body": node, "region": node, "color": "#203040"}}`，把 body 落在 region 裡的部分塗成 color（車窗、車燈、條紋）。也是透過intersect達成。
 - [x] from / to：用半徑+起點+終點，定義圓柱和box，簡化複雜的旋轉處理（斜撐的梯子、柱子、管線）
+- [ ] mirror：對稱物件只寫一個，修改時mirro會讓兩側自動一致
+
+
+- [ ] intersect：
+	union(substract(carbody, windowcut), intersect(carbody, windowcut))
 - [ ] union/substract可以旋轉
 
-
-- [ ] mirror：對稱物件只寫一個，修改時mirro會讓兩側自動一致
 
 # 遊戲引擎整合
 - [ ] suface normal

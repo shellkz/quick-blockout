@@ -18,6 +18,7 @@ import quick.blockout.solid.Sphere;
  * <pre>
  * {"box": {...}}  {"cylinder": {...}}  {"frustum": {...}}  {"sphere": {...}}
  * {"union": [node, ...]}  {"subtract": [node, cutter, ...]}
+ * {"paint": {"body": node, "region": node, "color": ...}}
  * </pre>
  *
  * Shapes also take "at" (center), "rotate" (degrees about X, Y, Z) and "color"; a box or
@@ -29,13 +30,14 @@ public final class SolidJson {
     public static final int DEFAULT_CYLINDER_SEGMENTS = 12;
 
     private static final List<String> TYPES =
-            List.of("box", "cylinder", "frustum", "sphere", "union", "subtract");
+            List.of("box", "cylinder", "frustum", "sphere", "union", "subtract", "paint");
 
     private static final List<String> BOX = List.of("size", "from", "to", "at", "rotate", "color");
     private static final List<String> CYLINDER = List.of("radius", "bottomRadius", "topRadius",
             "height", "segments", "from", "to", "at", "rotate", "color");
     private static final List<String> FRUSTUM = List.of("bottom", "top", "height", "topOffset",
             "at", "rotate", "color");
+    private static final List<String> PAINT = List.of("body", "region", "color");
     private static final List<String> SPHERE = List.of("radius", "segments", "rings", "at", "rotate",
             "color");
 
@@ -55,6 +57,7 @@ public final class SolidJson {
         return switch (type) {
             case "union" -> union(body, bodyPath);
             case "subtract" -> subtract(body, bodyPath);
+            case "paint" -> paint(new Fields(body, bodyPath, PAINT));
             case "box" -> box(new Fields(body, bodyPath, BOX));
             case "cylinder" -> cylinder(new Fields(body, bodyPath, CYLINDER));
             case "frustum" -> frustum(new Fields(body, bodyPath, FRUSTUM));
@@ -88,6 +91,16 @@ public final class SolidJson {
             result = result.subtract(parse(children.get(i), path + "[" + i + "]"));
         }
         return result;
+    }
+
+    /** The body with the part inside the region recolored. */
+    private static Solid paint(Fields f) {
+        if (!f.has("color")) {
+            throw new InputException(f.path(), "missing field \"color\"");
+        }
+        Solid body = parse(f.get("body"), f.path("body"));
+        Solid region = parse(f.get("region"), f.path("region"));
+        return body.paint(region, f.color("color", Primitive.DEFAULT_COLOR));
     }
 
     private static Solid box(Fields f) {

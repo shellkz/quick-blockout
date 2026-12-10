@@ -61,6 +61,26 @@ final class Csg {
     }
 
     /**
+     * {@code csg} with every polygon in {@code color}. The polygons are rebuilt with
+     * their own property storage: split pieces of one face share theirs, and those
+     * pieces may also sit in other solids.
+     */
+    static CSG recolor(CSG csg, Color color) {
+        float[] rgb = {color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f};
+        List<Polygon> polygons = new ArrayList<>();
+        for (Polygon polygon : csg.getPolygons()) {
+            List<Vertex> vertices = new ArrayList<>(polygon.vertices.size());
+            for (Vertex v : polygon.vertices) {
+                vertices.add(v.clone());
+            }
+            PropertyStorage storage = new PropertyStorage();
+            storage.set(COLOR_KEY, rgb.clone());
+            polygons.add(new Polygon(vertices, storage));
+        }
+        return CSG.fromPolygons(polygons);
+    }
+
+    /**
      * Fan-triangulates JCSG's convex polygons. Every polygon gets its own vertices and a
      * flat normal, so faces stay sharp.
      */

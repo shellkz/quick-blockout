@@ -45,6 +45,7 @@ public final class ExplainCommand implements Command {
               {"sphere":   {"radius": r, "segments": 12, "rings": 6}}
               {"union":    [node, node, ...]}      all of them joined
               {"subtract": [node, cutter, ...]}    the first node minus all the others
+              {"paint":    {"body": node, "region": node, "color": "#rrggbb"}}
             Every shape also takes
               "at": [x, y, z]       center position, default [0, 0, 0]
               "rotate": [x, y, z]   degrees, default [0, 0, 0]; see ROTATE
@@ -60,6 +61,12 @@ public final class ExplainCommand implements Command {
               top [w, 0] = a gable (roof) prism, top [0, 0] = a pyramid.
               "topOffset" shifts the top's center by [x, z] (default [0, 0]): ramps,
               slanted car cabins.
+            paint
+              Colors the part of "body" that lies inside "region"; the shape stays the
+              body's. For windows, lights and stripes on a surface: make "region" a box
+              (or any node) that covers the patch and pokes out past the surface, like
+              a cutter. Where the region sticks out of the body, nothing is added.
+              Nest paints for several colors: the outer one paints over the inner.
             sphere
               Default 12 x 6. Giving only "segments" sets rings to segments / 2.
               Its bottom is a point: a ball on the ground has its center at y = radius.
@@ -116,7 +123,8 @@ public final class ExplainCommand implements Command {
             - A cutter should poke out past the surface it cuts (about 0.05 m), or a thin
               skin may be left.
             - A cut face takes the cutter's color: color a cutter for the inside of the
-              hole (dark wheel arches, glass in a window recess).
+              hole (dark wheel arches, glass in a window recess). For flush windows or
+              lights with no recess, use paint instead.
             - Radii go to the corners of the polygon. A wheel (a cylinder laid along X or
               Z, segments a multiple of 4) has a flat side down; it touches the ground
               when its center is at y = radius * cos(180 / segments degrees).

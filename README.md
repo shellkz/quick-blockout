@@ -2,7 +2,7 @@
 
 <img src="docs/images/demo.png" alt="demo">
 
-1. 用json描述檔，以基本形狀（Box、Cylinder、Frustum、Sphere…），透過 union / subtract 組合出3D模型。
+1. 用json描述檔，以基本形狀（Box、Cylinder、Frustum、Sphere…），透過 union / subtract / paint 組合出3D模型。
 
 2. 輸出`glTF`或*不同角度拍攝的透明背景`png`。
 
