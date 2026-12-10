@@ -30,7 +30,7 @@
 ## 2. 透過cli存取
 
   - `quick-blockout explain`：輸出規則與完整範例，給`llm`的解釋
-  - `quick-blockout build <sprite|obj|gltf> <json> <out>`：輸入json，輸出不同格式檔案(主要是模型和sprite)
+  - `quick-blockout build <sprite|obj|gltf> <json> [out] [--preview]`：輸入json，輸出不同格式檔案(主要是模型和sprite)
 
 
 ## 3. 讓LLM存取cli
@@ -68,12 +68,14 @@ Relative paths in the arguments are resolved from the current directory.
    `java -jar C:/path/to/app-all.jar explain`
 2. Write the model as a JSON file. Keep it next to the output so it can be edited and rebuilt later.
 3. Build:
-   - sprites: `java -jar C:/path/to/app-all.jar build sprite <model.json> <out-dir>`
-   - mesh: `java -jar C:/path/to/app-all.jar build obj <model.json> <out.obj>`
+   - sprites: `java -jar C:/path/to/app-all.jar build sprite <model.json> <out-dir> --preview`
+   - mesh: `java -jar C:/path/to/app-all.jar build obj <model.json> <out.obj> --preview`
 4. If the exit code is not 0, read the error: it starts with the JSON path of the problem
    (for example `solid.union[2].cylinder.radius`). Fix that spot and build again.
    Exit code 1 means an invalid model file, 2 a wrong command line.
-5. Look at one or two of the PNGs to check the shape before reporting back.
+5. Do not open the images yourself. Report the path of `<out>_preview.png` (written next to
+   the output: front, 45 degrees and side views) as a link, so the user can check the shape.
+   Look at it only if the user says something is wrong.
 
 ## Variants
 

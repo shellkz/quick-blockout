@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -206,13 +207,25 @@ public final class SpriteExporter implements Exporter {
     @Override
     public void export(Mesh mesh, Path out) throws IOException {
         Files.createDirectories(out);
+        List<BufferedImage> images = renderAll(mesh);
+        for (int i = 0; i < angles.size(); i++) {
+            writePng(images.get(i), out.resolve(angles.get(i).fileName() + ".png"));
+        }
+    }
+
+    /** Renders one image per angle, in the order of the angles, without writing files. */
+    public List<BufferedImage> renderAll(Mesh mesh) {
         Bounds bounds = Bounds.of(mesh.positions());
+        List<BufferedImage> images = new ArrayList<>();
         for (ViewAngle angle : angles) {
-            BufferedImage image = render(mesh, bounds, angle);
-            Path file = out.resolve(angle.fileName() + ".png");
-            if (!ImageIO.write(image, "png", file.toFile())) {
-                throw new IOException("no PNG writer available");
-            }
+            images.add(render(mesh, bounds, angle));
+        }
+        return images;
+    }
+
+    static void writePng(BufferedImage image, Path file) throws IOException {
+        if (!ImageIO.write(image, "png", file.toFile())) {
+            throw new IOException("no PNG writer available");
         }
     }
 

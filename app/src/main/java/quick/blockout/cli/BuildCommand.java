@@ -10,14 +10,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import quick.blockout.exporter.ObjExporter;
+import quick.blockout.exporter.PreviewExporter;
 import quick.blockout.exporter.ViewAngle;
 import quick.blockout.json.Json;
 import quick.blockout.mesh.Mesh;
 import quick.blockout.solid.Solid;
 
 /**
- * {@code build <format> <model.json> <out>}: reads a model file, builds its mesh and
- * exports it. The file holds {@code "solid"} (the solid tree, see {@link SolidJson}) and,
+ * {@code build <format> <model.json> [out] [--preview]}: reads a model file, builds its
+ * mesh and exports it. Without {@code out}, it writes to {@code ./<model name>} (a folder
+ * for sprites, {@code .obj} for obj). {@code --preview} also writes
+ * {@code <out>_preview.png}: front, 45 degrees and side views, enlarged to at least
+ * {@value #PREVIEW_MIN_SIZE} pixels each. The file holds {@code "solid"} (the solid tree, see {@link SolidJson}) and,
  * for sprites, an optional {@code "sprite"} object with the render settings.
  */
 public final class BuildCommand implements Command {
@@ -29,6 +33,12 @@ public final class BuildCommand implements Command {
     public static final int DEFAULT_SIZE = 64;
     public static final double DEFAULT_PITCH = 30;
     public static final int DEFAULT_DIRECTIONS = 8;
+    public static final int PREVIEW_MIN_SIZE = 256;
+    public static final String PREVIEW_FLAG = "--preview";
+
+    /** Preview views, left to right: front level, 45 degrees from above, side level. */
+    private static final List<ViewAngle> PREVIEW_ANGLES = List.of(
+            new ViewAngle(0, 0), new ViewAngle(45, 30), new ViewAngle(90, 0));
 
     @Override
     public String name() {
@@ -37,28 +47,37 @@ public final class BuildCommand implements Command {
 
     @Override
     public String arguments() {
-        return "<sprite|obj|gltf> <model.json> <out>";
+        return "<sprite|obj|gltf> <model.json> [out] [--preview]";
     }
 
     @Override
     public String summary() {
-        return "build a model file; out is a folder for sprite, a file for obj";
+        return "build a model file (out defaults to ./<model name>)";
     }
 
     @Override
     public void run(List<String> args, PrintStream out) throws IOException {
-        if (args.size() != 3) {
-            throw new UsageException("expected 3 arguments, got " + args.size());
+        List<String> rest = new ArrayList<>(args);
+        boolean preview = rest.remove(PREVIEW_FLAG);
+        for (String arg : rest) {
+            if (arg.startsWith("--")) {
+                throw new UsageException("unknown option \"" + arg + "\" (expected " + PREVIEW_FLAG + ")");
+            }
         }
-        String format = args.get(0);
-        Path in = Path.of(args.get(1));
-        Path target = Path.of(args.get(2));
+        if (rest.size() < 2 || rest.size() > 3) {
+            throw new UsageException("expected 2 or 3 arguments, got " + rest.size());
+        }
+        String format = rest.get(0);
+        Path in = Path.of(rest.get(1));
         if (!format.equals("sprite") && !format.equals("obj")) {
             if (format.equals("gltf")) {
                 throw new UsageException("gltf is not available yet; use sprite or obj");
             }
             throw new UsageException("unknown format \"" + format + "\" (expected sprite or obj)");
         }
+        String name = stem(in.getFileName().toString());
+        Path target = rest.size() == 3 ? Path.of(rest.get(2))
+                : Path.of(format.equals("obj") ? name + ".obj" : name);
 
         String text;
         try {
@@ -69,13 +88,13 @@ public final class BuildCommand implements Command {
         Fields file = new Fields(Json.parse(text), "(file)", FILE_FIELDS);
         Solid solid = SolidJson.parse(file.get("solid"), "solid");
         // Read the sprite settings before the slow build, so mistakes show up at once.
-        Sprite sprite = format.equals("sprite") ? sprite(file) : null;
+        Sprite sprite = format.equals("sprite") || preview ? sprite(file) : null;
 
         Mesh mesh = solid.toMesh();
         if (mesh.isEmpty()) {
             throw new InputException("solid", "the model is empty (did a subtract cut away everything?)");
         }
-        if (sprite == null) {
+        if (format.equals("obj")) {
             new ObjExporter().export(mesh, target);
             out.println("wrote " + target + " (" + mesh.triangleCount() + " triangles)");
         } else {
@@ -86,6 +105,25 @@ public final class BuildCommand implements Command {
                 out.println("  " + angle.fileName() + ".png");
             }
         }
+        if (preview) {
+            Path previewFile = previewPath(target);
+            new PreviewExporter(SpriteStyle.create(sprite.size(), PREVIEW_ANGLES, sprite.edges()),
+                    sprite.size(), PREVIEW_MIN_SIZE).export(mesh, previewFile);
+            out.println("wrote preview " + previewFile + " (left to right: front, 45 degrees, side)");
+        }
+    }
+
+    /** {@code signpost} -> {@code signpost_preview.png}, {@code car.obj} -> {@code car_preview.png}. */
+    private static Path previewPath(Path target) {
+        Path full = target.toAbsolutePath().normalize();
+        String base = full.getFileName() == null ? "model" : stem(full.getFileName().toString());
+        return full.resolveSibling(base + "_preview.png");
+    }
+
+    /** The file name without its last extension. */
+    private static String stem(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        return dot > 0 ? fileName.substring(0, dot) : fileName;
     }
 
     private record Sprite(int size, List<ViewAngle> angles, boolean edges) {

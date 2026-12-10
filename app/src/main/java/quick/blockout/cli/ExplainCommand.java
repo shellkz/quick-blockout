@@ -14,10 +14,15 @@ public final class ExplainCommand implements Command {
             then export them as pixel-art sprites (PNG) or an OBJ mesh.
 
             COMMANDS
-              quick-blockout explain                              this text
-              quick-blockout build sprite <model.json> <out-dir>  one PNG per view angle
-              quick-blockout build obj <model.json> <out.obj>     mesh for Blender etc.
-              quick-blockout demo [out-dir]                       built-in example models
+              quick-blockout explain                                  this text
+              quick-blockout build sprite <model.json> [out-dir] [--preview]
+                                                                      one PNG per view angle
+              quick-blockout build obj <model.json> [out.obj] [--preview]
+                                                                      mesh for Blender etc.
+              quick-blockout demo [out-dir]                           built-in example models
+            Without an out path, build writes to ./<model name> (./<model name>.obj for obj).
+            --preview also writes <out>_preview.png next to the output: front, 45 degrees
+            and side views side by side, enlarged to at least 256 px each, for a quick look.
             Exit code: 0 ok, 1 invalid model (or I/O error), 2 wrong command line.
             Errors start with the JSON path of the problem, for example
               error: solid.union[2].cylinder: radii must be zero or more and finite
