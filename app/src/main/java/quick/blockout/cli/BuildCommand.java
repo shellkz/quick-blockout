@@ -20,7 +20,7 @@ import quick.blockout.mesh.Mesh;
 import quick.blockout.solid.Solid;
 
 /**
- * {@code build <format> <model.json> [out] [--preview [file.png]] [--ppu <n>]}: reads a model file,
+ * {@code build <format> <model.json> [out]} plus the {@link #options()}: reads a model file,
  * builds its mesh and exports it. {@code --ppu} renders sprites at a fixed number of
  * pixels per unit, overriding the file's {@code "size"} or {@code "ppu"}. Without
  * {@code out}, it writes next to the model file: a {@code sprites} folder for sprites,
@@ -42,9 +42,19 @@ public final class BuildCommand implements Command {
     public static final double DEFAULT_PITCH = 30;
     public static final int DEFAULT_DIRECTIONS = 8;
     public static final int PREVIEW_MIN_SIZE = 256;
-    public static final String PREVIEW_FLAG = "--preview";
-    public static final String PPU_FLAG = "--ppu";
-    public static final String SHEET_FLAG = "--sheet";
+    static final Option PREVIEW = Option.optionalPng("--preview", "file.png",
+            "also write a preview image: front, 45 degrees and side views side by side, "
+            + "enlarged to at least " + PREVIEW_MIN_SIZE + " px each, for a quick look. It goes "
+            + "to the given .png file, or else to <model name>_preview.png next to the output. "
+            + "Give a file outside the game project, so the engine does not import it.");
+    static final Option PPU = Option.value("--ppu", "<n>",
+            "render sprites at n pixels per meter (see SPRITE SETTINGS), overriding the file's "
+            + "\"size\" or \"ppu\". Use it when a project needs one scale for all models.");
+    static final Option SHEET = Option.flag("--sheet",
+            "sprite only: write one sprite sheet, <out-dir>/<model name>_sheet.png, instead of "
+            + "one PNG per view: the views in one row, left to right in the order of the "
+            + "angles (yaw 0, 45, 90, ... by default), all the same size, no gaps. In Godot, "
+            + "set the Sprite2D's hframes to the number of views. build lists the frame order.");
 
     /** Preview views, left to right: front level, 45 degrees from above, side level. */
     private static final List<ViewAngle> PREVIEW_ANGLES = List.of(
@@ -57,7 +67,12 @@ public final class BuildCommand implements Command {
 
     @Override
     public String arguments() {
-        return "<sprite|obj|gltf> <model.json> [out] [--preview [file.png]] [--ppu <n>] [--sheet]";
+        return "<sprite|obj|gltf> <model.json> [out]";
+    }
+
+    @Override
+    public List<Option> options() {
+        return List.of(PREVIEW, PPU, SHEET);
     }
 
     @Override
@@ -67,17 +82,11 @@ public final class BuildCommand implements Command {
 
     @Override
     public void run(List<String> args, PrintStream out) throws IOException {
-        List<String> rest = new ArrayList<>(args);
-        Path previewFile = takePreview(rest);
-        boolean sheet = rest.remove(SHEET_FLAG);
-        boolean preview = previewFile != null;
-        Double ppu = takePpu(rest);
-        for (String arg : rest) {
-            if (arg.startsWith("--")) {
-                throw new UsageException("unknown option \"" + arg + "\" (expected " + PREVIEW_FLAG
-                        + " [file.png], " + SHEET_FLAG + " or " + PPU_FLAG + " <n>)");
-            }
-        }
+        Arguments arguments = Arguments.parse(args, options());
+        List<String> rest = arguments.positionals();
+        boolean preview = arguments.has(PREVIEW);
+        boolean sheet = arguments.has(SHEET);
+        Double ppu = ppu(arguments);
         if (rest.size() < 2 || rest.size() > 3) {
             throw new UsageException("expected 2 or 3 arguments, got " + rest.size());
         }
@@ -90,7 +99,7 @@ public final class BuildCommand implements Command {
             throw new UsageException("unknown format \"" + format + "\" (expected sprite or obj)");
         }
         if (sheet && !format.equals("sprite")) {
-            throw new UsageException(SHEET_FLAG + " is only for build sprite");
+            throw new UsageException(SHEET.name() + " is only for build sprite");
         }
         String name = stem(in.getFileName().toString());
         Path folder = in.toAbsolutePath().getParent();
@@ -146,9 +155,10 @@ public final class BuildCommand implements Command {
             }
         }
         if (preview) {
-            if (previewFile.equals(DEFAULT_PREVIEW)) {
-                previewFile = target.toAbsolutePath().normalize().resolveSibling(name + "_preview.png");
-            }
+            String given = arguments.value(PREVIEW);
+            Path previewFile = given.isEmpty()
+                    ? target.toAbsolutePath().normalize().resolveSibling(name + "_preview.png")
+                    : Path.of(given);
             SpriteExporter views = SpriteStyle.create(sprite.framing(), PREVIEW_ANGLES, sprite.edges());
             canvas(views, mesh, sprite);
             new PreviewExporter(views, PREVIEW_MIN_SIZE).export(mesh, previewFile);
@@ -156,26 +166,21 @@ public final class BuildCommand implements Command {
         }
     }
 
-    /** Removes {@code --ppu <n>} from {@code args}; returns n, or null if it is not there. */
-    private static Double takePpu(List<String> args) {
-        int i = args.indexOf(PPU_FLAG);
-        if (i < 0) {
+    /** The value of {@code --ppu}, checked; null if it is not given. */
+    private static Double ppu(Arguments arguments) {
+        String value = arguments.value(PPU);
+        if (value == null) {
             return null;
         }
-        if (i + 1 >= args.size()) {
-            throw new UsageException(PPU_FLAG + " needs a number, such as " + PPU_FLAG + " 48");
-        }
-        String value = args.get(i + 1);
         double ppu;
         try {
             ppu = Double.parseDouble(value);
         } catch (NumberFormatException e) {
-            throw new UsageException(PPU_FLAG + " needs a number, got \"" + value + "\"");
+            throw new UsageException(PPU.name() + " needs a number, got \"" + value + "\"");
         }
         if (!(ppu > 0) || !Double.isFinite(ppu)) {
-            throw new UsageException(PPU_FLAG + " must be positive, got " + value);
+            throw new UsageException(PPU.name() + " must be positive, got " + value);
         }
-        args.subList(i, i + 2).clear();
         return ppu;
     }
 
@@ -185,7 +190,7 @@ public final class BuildCommand implements Command {
             return sprites.canvas(mesh);
         } catch (IllegalArgumentException e) {
             if (sprite.ppuFromCommandLine()) {
-                throw new UsageException(PPU_FLAG + ": " + e.getMessage());
+                throw new UsageException(PPU.name() + ": " + e.getMessage());
             }
             throw new InputException("sprite.ppu", e.getMessage());
         }
@@ -196,25 +201,6 @@ public final class BuildCommand implements Command {
         return value == Math.rint(value) ? String.valueOf((long) value) : String.valueOf(value);
     }
 
-    /** Stands for "--preview without a file": the default place next to the output. */
-    private static final Path DEFAULT_PREVIEW = Path.of("");
-
-    /**
-     * Removes {@code --preview} and its optional file from {@code args}. The next
-     * argument is the preview file only if it ends in {@code .png}, so it is never
-     * mistaken for the output path. Returns null without {@code --preview},
-     * {@link #DEFAULT_PREVIEW} without a file.
-     */
-    private static Path takePreview(List<String> args) {
-        int i = args.indexOf(PREVIEW_FLAG);
-        if (i < 0) {
-            return null;
-        }
-        boolean hasFile = i + 1 < args.size() && args.get(i + 1).toLowerCase().endsWith(".png");
-        Path file = hasFile ? Path.of(args.get(i + 1)) : DEFAULT_PREVIEW;
-        args.subList(i, hasFile ? i + 2 : i + 1).clear();
-        return file;
-    }
 
     /** The file name without its last extension. */
     private static String stem(String fileName) {

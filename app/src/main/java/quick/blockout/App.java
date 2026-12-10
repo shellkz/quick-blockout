@@ -4,10 +4,12 @@ import java.awt.Color;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import quick.blockout.cli.BuildCommand;
 import quick.blockout.cli.Cli;
+import quick.blockout.cli.Command;
 import quick.blockout.cli.DemoCommand;
 import quick.blockout.cli.ExplainCommand;
 import quick.blockout.cli.SpriteStyle;
@@ -26,10 +28,12 @@ import quick.blockout.solid.Sphere;
 public class App {
 
     public static void main(String[] args) {
-        Cli cli = new Cli(List.of(
-                new ExplainCommand(),
-                new BuildCommand(),
-                new DemoCommand(App::demo)));
+        List<Command> commands = List.of(new BuildCommand(), new DemoCommand(App::demo));
+        // explain describes the others, so it gets them; it comes first in the help.
+        List<Command> all = new ArrayList<>();
+        all.add(new ExplainCommand(commands));
+        all.addAll(commands);
+        Cli cli = new Cli(all);
         int code = cli.run(args, System.out, System.err);
         if (code != Cli.OK) {
             System.exit(code);

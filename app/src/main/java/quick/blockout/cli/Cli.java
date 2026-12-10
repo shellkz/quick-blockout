@@ -49,7 +49,7 @@ public final class Cli {
             return OK;
         } catch (UsageException e) {
             err.println("error: " + e.getMessage());
-            err.println(("usage: " + PROGRAM + " " + command.name() + " " + command.arguments()).strip());
+            err.println("usage: " + CommandHelp.usageLine(command));
             return USAGE;
         } catch (JsonException | InputException e) {
             err.println("error: " + e.getMessage());
@@ -66,10 +66,7 @@ public final class Cli {
 
     private String usage() {
         StringBuilder sb = new StringBuilder("usage:\n");
-        for (Command command : commands.values()) {
-            String line = "  " + PROGRAM + " " + command.name() + " " + command.arguments();
-            sb.append(String.format("%-58s %s%n", line, command.summary()));
-        }
+        sb.append(CommandHelp.describe(List.copyOf(commands.values())));
         sb.append("Run \"").append(PROGRAM).append(" explain\" for the model format and examples.\n");
         return sb.toString();
     }

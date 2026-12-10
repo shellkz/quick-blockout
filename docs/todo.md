@@ -16,6 +16,11 @@
 - [ ] id map for multiple albedo texture
 - [ ] 幫助斜的sprite處理y sort
 
+# 開發自動化
+- [x] 自動更新skilil.md和explain：讓commaand持有屬性和flag的描述
+
+
+
 # 進階
 - [ ] 引用模板
 

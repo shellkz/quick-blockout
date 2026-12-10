@@ -13,8 +13,19 @@ public interface Command {
     /** The word that selects this command. */
     String name();
 
-    /** Arguments after the name, for the help text, such as {@code "[out-dir]"}. */
+    /**
+     * Positional arguments after the name, for the help text, such as {@code "[out-dir]"}.
+     * Options come from {@link #options()}.
+     */
     String arguments();
+
+    /**
+     * The {@code --options} this command accepts. Help text and argument parsing
+     * ({@link Arguments#parse}) both read this list; none by default.
+     */
+    default List<Option> options() {
+        return List.of();
+    }
 
     /** One line on what the command does. */
     String summary();

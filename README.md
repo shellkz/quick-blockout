@@ -29,8 +29,8 @@
   ```
 ## 2. 透過cli存取
 
-  - `quick-blockout explain`：輸出規則與完整範例，給`llm`的解釋
-  - `quick-blockout build <sprite|obj|gltf> <json> [out] [--preview [file.png]] [--ppu <n>] [--sheet]`：輸入json，輸出不同格式檔案(主要是模型和sprite)
+  - `quick-blockout explain`：輸出規則、完整範例，以及所有指令和選項的說明，給`llm`的解釋
+  - `quick-blockout build <sprite|obj|gltf> <json> [out] [選項]`：輸入json，輸出不同格式檔案(主要是模型和sprite)，完整選項見`explain`
 
 
 ## 3. 讓LLM存取cli
@@ -76,10 +76,9 @@ Relative paths in the arguments are resolved from the current directory.
    - `<temp>` is your own scratch folder (such as a scratchpad), or else the system
      temp folder. Keep previews out of the game project, so the engine does not
      import them.
-   - If the user wants a sprite sheet (all views in one image), add `--sheet`: it writes
-     `sprites/<name>_sheet.png` instead of one PNG per view, the views in one row, all
-     the same size, no gaps. Tell the user the frame order build prints (in Godot,
-     Sprite2D `hframes` = the number of views).
+   - Other options, such as `--sheet` for a sprite sheet or `--ppu`, are listed with what
+     they do in the COMMANDS section of `explain`; use them as it says. When build prints
+     something for the user (a frame order, an anchor pixel), pass it on.
 4. If the exit code is not 0, read the error: it starts with the JSON path of the problem
    (for example `solid.union[2].cylinder.radius`). Fix that spot and build again.
    Exit code 1 means an invalid model file, 2 a wrong command line.

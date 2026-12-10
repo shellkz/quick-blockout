@@ -37,9 +37,10 @@ public final class DemoCommand implements Command {
 
     @Override
     public void run(List<String> args, PrintStream out) throws IOException {
-        if (args.size() > 1) {
-            throw new UsageException("expected at most one argument, got " + args.size());
+        List<String> rest = Arguments.parse(args, options()).positionals();
+        if (rest.size() > 1) {
+            throw new UsageException("expected at most one argument, got " + rest.size());
         }
-        demo.run(Path.of(args.isEmpty() ? "out" : args.get(0)), out);
+        demo.run(Path.of(rest.isEmpty() ? "out" : rest.get(0)), out);
     }
 }

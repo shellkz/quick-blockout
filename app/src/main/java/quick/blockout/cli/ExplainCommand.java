@@ -1,6 +1,7 @@
 package quick.blockout.cli;
 
 import java.io.PrintStream;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -9,29 +10,18 @@ import java.util.List;
  */
 public final class ExplainCommand implements Command {
 
-    static final String TEXT = """
+    /** Before the commands. */
+    private static final String INTRO = """
             quick-blockout: build 3D blockout models from a JSON file of simple shapes,
             then export them as pixel-art sprites (PNG) or an OBJ mesh.
 
             COMMANDS
-              quick-blockout explain                                  this text
-              quick-blockout build sprite <model.json> [out-dir] [--preview [file.png]] [--ppu <n>] [--sheet]
-                                                                      one PNG per view angle
-              quick-blockout build obj <model.json> [out.obj] [--preview [file.png]] [--ppu <n>]
-                                                                      mesh for Blender etc.
-              quick-blockout demo [out-dir]                           built-in example models
+            """;
+
+    /** After the commands, then the model format. */
+    private static final String MODEL = """
             Without an out path, build writes next to the model file: a "sprites" folder
             for sprite, <model name>.obj for obj.
-            --preview also writes a preview image: front, 45 degrees and side views side
-            by side, enlarged to at least 256 px each, for a quick look. It goes to the
-            given .png file, or else to <model name>_preview.png next to the output. Give
-            a file outside the game project, so the engine does not import it.
-            --sheet writes one sprite sheet, <out-dir>/<model name>_sheet.png, instead of one
-            PNG per view: the views in one row, left to right in the order of the angles
-            (yaw 0, 45, 90, ... by default), all the same size, no gaps. In Godot, set the
-            Sprite2D's hframes to the number of views. build lists the frame order.
-            --ppu <n> renders at n pixels per meter (see SPRITE SETTINGS), overriding the
-            file's "size" or "ppu". Use it when a project needs one scale for all models.
             Exit code: 0 ok, 1 invalid model (or I/O error), 2 wrong command line.
             Errors start with the JSON path of the problem, for example
               error: solid.union[2].cylinder: radii must be zero or more and finite
@@ -147,6 +137,24 @@ public final class ExplainCommand implements Command {
             }
             """;
 
+    private final List<Command> others;
+
+    /**
+     * @param others the other commands, described in the COMMANDS section after this
+     *               one; their usage and options come from the commands themselves
+     */
+    public ExplainCommand(List<Command> others) {
+        this.others = List.copyOf(others);
+    }
+
+    /** The whole text: intro, every command with its options, then the model format. */
+    String text() {
+        List<Command> all = new ArrayList<>();
+        all.add(this);
+        all.addAll(others);
+        return INTRO + CommandHelp.describe(all) + MODEL;
+    }
+
     @Override
     public String name() {
         return "explain";
@@ -167,6 +175,6 @@ public final class ExplainCommand implements Command {
         if (!args.isEmpty()) {
             throw new UsageException("explain takes no arguments");
         }
-        out.print(TEXT);
+        out.print(text());
     }
 }
