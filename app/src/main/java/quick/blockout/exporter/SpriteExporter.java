@@ -22,7 +22,8 @@ import quick.blockout.mesh.Mesh;
  * which looks the same from every direction, so the model has the same scale in every
  * sprite. The light is re-aimed for every shot: it comes from the side of the model
  * opposite the camera and shines toward the camera, tilted down {@value #LIGHT_PITCH}
- * degrees, whatever the camera's own pitch.
+ * degrees, whatever the camera's own pitch. An {@link AmbientCube}, also set relative to
+ * the camera, fills in the sides the main light misses ({@link #withAmbient}).
  *
  * <p>Two optional tints help tell apart parallel faces, which Lambert lighting alone
  * shades the same. Both start off.
@@ -51,7 +52,6 @@ public final class SpriteExporter implements Exporter {
     /** Each output pixel is the average of SUPERSAMPLE x SUPERSAMPLE samples (anti-aliasing). */
     private static final int SUPERSAMPLE = 2;
 
-    private static final double AMBIENT = 0.3;
     private static final double DIFFUSE = 0.7;
     /** How far the light points down from horizontal, in degrees. */
     private static final double LIGHT_PITCH = 45;
@@ -76,6 +76,7 @@ public final class SpriteExporter implements Exporter {
     private final Edges edges;
     /** 0 keeps anti-aliased alpha; otherwise the coverage a pixel needs to be opaque. */
     private final double alphaCutoff;
+    private final AmbientCube ambient;
 
     /**
      * Axis gradients, depth shading, edges and the alpha cutoff start off; turn them on
@@ -86,11 +87,11 @@ public final class SpriteExporter implements Exporter {
      * @param angles one sprite is written per angle
      */
     public SpriteExporter(int size, List<ViewAngle> angles) {
-        this(size, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES, 0);
+        this(size, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES, 0, AmbientCube.DEFAULT);
     }
 
     private SpriteExporter(int size, List<ViewAngle> angles, Map<GradientAxis, Tint> axisGradients,
-            Tint depthShading, Edges edges, double alphaCutoff) {
+            Tint depthShading, Edges edges, double alphaCutoff, AmbientCube ambient) {
         if (size <= 0) {
             throw new IllegalArgumentException("size must be positive: " + size);
         }
@@ -104,6 +105,16 @@ public final class SpriteExporter implements Exporter {
         this.depthShading = depthShading;
         this.edges = edges;
         this.alphaCutoff = alphaCutoff;
+        this.ambient = Objects.requireNonNull(ambient, "ambient");
+    }
+
+    /**
+     * Returns a copy with a different ambient light, which fills in the sides the main
+     * light does not reach. The default is {@link AmbientCube#DEFAULT};
+     * {@link AmbientCube#uniform} gives the same light from every side.
+     */
+    public SpriteExporter withAmbient(AmbientCube ambient) {
+        return new SpriteExporter(size, angles, axisGradients, depthShading, edges, alphaCutoff, ambient);
     }
 
     /** {@link #withAxisGradient(GradientAxis, Color, double, double)} with contrast 1. */
@@ -125,7 +136,7 @@ public final class SpriteExporter implements Exporter {
         Map<GradientAxis, Tint> gradients = new EnumMap<>(GradientAxis.class);
         gradients.putAll(axisGradients);
         gradients.put(axis, Tint.of(color, strength, contrast));
-        return new SpriteExporter(size, angles, gradients, depthShading, edges, alphaCutoff);
+        return new SpriteExporter(size, angles, gradients, depthShading, edges, alphaCutoff, ambient);
     }
 
     /** {@link #withDepthShading(Color, double, double)} with contrast 1. */
@@ -149,7 +160,7 @@ public final class SpriteExporter implements Exporter {
      */
     public SpriteExporter withDepthShading(Color color, double strength, double contrast) {
         return new SpriteExporter(size, angles, axisGradients, Tint.of(color, strength, contrast),
-                edges, alphaCutoff);
+                edges, alphaCutoff, ambient);
     }
 
     /** {@link #withEdges(Color, int, double, EdgeOutline)} at full strength, without a silhouette line. */
@@ -185,7 +196,7 @@ public final class SpriteExporter implements Exporter {
         Edges newEdges = new Edges(
                 new double[] {color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0},
                 thickness, strength, Objects.requireNonNull(outline, "outline"));
-        return new SpriteExporter(size, angles, axisGradients, depthShading, newEdges, alphaCutoff);
+        return new SpriteExporter(size, angles, axisGradients, depthShading, newEdges, alphaCutoff, ambient);
     }
 
     /**
@@ -200,7 +211,7 @@ public final class SpriteExporter implements Exporter {
         if (!(cutoff >= 0 && cutoff <= 1)) {
             throw new IllegalArgumentException("cutoff must be between 0 and 1: " + cutoff);
         }
-        return new SpriteExporter(size, angles, axisGradients, depthShading, edges, cutoff);
+        return new SpriteExporter(size, angles, axisGradients, depthShading, edges, cutoff, ambient);
     }
 
     /** Writes one PNG per angle into the directory {@code out}, named by {@link ViewAngle#fileName()}. */
@@ -241,7 +252,7 @@ public final class SpriteExporter implements Exporter {
         int vertexCount = mesh.vertexCount();
 
         // Project every vertex once: screen x/y in samples (y down), depth (larger is
-        // nearer the camera), and its Lambert brightness, which scales the mesh's
+        // nearer the camera), and its brightness (ambient cube plus Lambert), which scales the mesh's
         // vertex colors.
         double[] sx = new double[vertexCount];
         double[] sy = new double[vertexCount];
@@ -258,7 +269,11 @@ public final class SpriteExporter implements Exporter {
 
             double lambert = Math.max(0,
                     normals[i] * toLight[0] + normals[i + 1] * toLight[1] + normals[i + 2] * toLight[2]);
-            light[v] = AMBIENT + DIFFUSE * lambert;
+            double ambientLight = ambient.at(
+                    camera.right(normals[i], normals[i + 1], normals[i + 2]),
+                    camera.up(normals[i], normals[i + 1], normals[i + 2]),
+                    camera.back(normals[i], normals[i + 1], normals[i + 2]));
+            light[v] = ambientLight + DIFFUSE * lambert;
         }
 
         // Per sample: nearest depth, its lit color (r, g, b), world position and normal.

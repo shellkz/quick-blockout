@@ -3,6 +3,7 @@ package quick.blockout.cli;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import quick.blockout.exporter.AmbientCube;
 import quick.blockout.exporter.EdgeOutline;
 import quick.blockout.exporter.GradientAxis;
 import quick.blockout.exporter.SpriteExporter;
@@ -30,6 +31,7 @@ public final class SpriteStyle {
     public static SpriteExporter create(int size, List<ViewAngle> angles, boolean edges) {
         Color shadow = new Color(40, 45, 60);
         SpriteExporter sprites = new SpriteExporter(size, angles)
+                .withAmbient(AmbientCube.DEFAULT)  // fill light by facing, relative to the camera
                 .withAxisGradient(GradientAxis.Y, shadow, 0.2, 4)  // darker toward the floor
                 //.withAxisGradient(GradientAxis.Z, shadow, 0.2, 1)  // a little darker toward the back
                 .withDepthShading(shadow, 0.2,  4)
