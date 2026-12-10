@@ -15,14 +15,17 @@ public final class ExplainCommand implements Command {
 
             COMMANDS
               quick-blockout explain                                  this text
-              quick-blockout build sprite <model.json> [out-dir] [--preview] [--ppu <n>]
+              quick-blockout build sprite <model.json> [out-dir] [--preview [file.png]] [--ppu <n>]
                                                                       one PNG per view angle
-              quick-blockout build obj <model.json> [out.obj] [--preview] [--ppu <n>]
+              quick-blockout build obj <model.json> [out.obj] [--preview [file.png]] [--ppu <n>]
                                                                       mesh for Blender etc.
               quick-blockout demo [out-dir]                           built-in example models
-            Without an out path, build writes to ./<model name> (./<model name>.obj for obj).
-            --preview also writes <out>_preview.png next to the output: front, 45 degrees
-            and side views side by side, enlarged to at least 256 px each, for a quick look.
+            Without an out path, build writes next to the model file: a "sprites" folder
+            for sprite, <model name>.obj for obj.
+            --preview also writes a preview image: front, 45 degrees and side views side
+            by side, enlarged to at least 256 px each, for a quick look. It goes to the
+            given .png file, or else to <model name>_preview.png next to the output. Give
+            a file outside the game project, so the engine does not import it.
             --ppu <n> renders at n pixels per meter (see SPRITE SETTINGS), overriding the
             file's "size" or "ppu". Use it when a project needs one scale for all models.
             Exit code: 0 ok, 1 invalid model (or I/O error), 2 wrong command line.
@@ -74,7 +77,7 @@ public final class ExplainCommand implements Command {
               "directions": 8     views evenly around the model, from the front (8 = every 45 degrees)
               "angles": [[yaw, pitch], ...]   exact views instead of pitch / directions
               "edges": true       dark lines at creases and steps; false suits round models
-            Files are named like yaw045_pitch030.png.
+            Files are named like <model name>_yaw045_pitch030.png.
             With "size", each model is fit to the image, so the scale differs between
             models. Sizes: 64 for props, 128-256 for vehicles and buildings.
             With "ppu", every model has the same scale, so small things come out small

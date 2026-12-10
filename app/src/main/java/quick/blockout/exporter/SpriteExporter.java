@@ -78,6 +78,8 @@ public final class SpriteExporter implements Exporter {
     /** 0 keeps anti-aliased alpha; otherwise the coverage a pixel needs to be opaque. */
     private final double alphaCutoff;
     private final AmbientCube ambient;
+    /** Put before each file name, such as {@code "bus_"} for {@code bus_yaw045_pitch030.png}. */
+    private final String filePrefix;
 
     /**
      * Axis gradients, depth shading, edges and the alpha cutoff start off; turn them on
@@ -96,11 +98,11 @@ public final class SpriteExporter implements Exporter {
      * {@code framing}: fit to a fixed size, or a fixed number of pixels per unit.
      */
     public SpriteExporter(Framing framing, List<ViewAngle> angles) {
-        this(framing, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES, 0, AmbientCube.DEFAULT);
+        this(framing, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES, 0, AmbientCube.DEFAULT, "");
     }
 
     private SpriteExporter(Framing framing, List<ViewAngle> angles, Map<GradientAxis, Tint> axisGradients,
-            Tint depthShading, Edges edges, double alphaCutoff, AmbientCube ambient) {
+            Tint depthShading, Edges edges, double alphaCutoff, AmbientCube ambient, String filePrefix) {
         if (angles.isEmpty()) {
             throw new IllegalArgumentException("at least one angle is needed");
         }
@@ -112,6 +114,7 @@ public final class SpriteExporter implements Exporter {
         this.edges = edges;
         this.alphaCutoff = alphaCutoff;
         this.ambient = Objects.requireNonNull(ambient, "ambient");
+        this.filePrefix = Objects.requireNonNull(filePrefix, "filePrefix");
     }
 
     /**
@@ -120,8 +123,24 @@ public final class SpriteExporter implements Exporter {
      * {@link AmbientCube#uniform} gives the same light from every side.
      */
     public SpriteExporter withAmbient(AmbientCube ambient) {
-        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient, filePrefix);
     }
+
+    /**
+     * Returns a copy that starts every file name with {@code prefix}, such as
+     * {@code "bus_"} for {@code bus_yaw045_pitch030.png}. Engines and atlas packers list
+     * sprites by file name, so a name that says what it shows keeps them apart. The
+     * default is no prefix.
+     */
+    public SpriteExporter withFilePrefix(String prefix) {
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient, prefix);
+    }
+
+    /** The file name, without folder, that {@link #export} writes for {@code angle}. */
+    public String fileName(ViewAngle angle) {
+        return filePrefix + angle.fileName() + ".png";
+    }
+
 
     /** {@link #withAxisGradient(GradientAxis, Color, double, double)} with contrast 1. */
     public SpriteExporter withAxisGradient(GradientAxis axis, Color color, double strength) {
@@ -142,7 +161,7 @@ public final class SpriteExporter implements Exporter {
         Map<GradientAxis, Tint> gradients = new EnumMap<>(GradientAxis.class);
         gradients.putAll(axisGradients);
         gradients.put(axis, Tint.of(color, strength, contrast));
-        return new SpriteExporter(framing, angles, gradients, depthShading, edges, alphaCutoff, ambient);
+        return new SpriteExporter(framing, angles, gradients, depthShading, edges, alphaCutoff, ambient, filePrefix);
     }
 
     /** {@link #withDepthShading(Color, double, double)} with contrast 1. */
@@ -166,7 +185,7 @@ public final class SpriteExporter implements Exporter {
      */
     public SpriteExporter withDepthShading(Color color, double strength, double contrast) {
         return new SpriteExporter(framing, angles, axisGradients, Tint.of(color, strength, contrast),
-                edges, alphaCutoff, ambient);
+                edges, alphaCutoff, ambient, filePrefix);
     }
 
     /** {@link #withEdges(Color, int, double, EdgeOutline)} at full strength, without a silhouette line. */
@@ -202,7 +221,7 @@ public final class SpriteExporter implements Exporter {
         Edges newEdges = new Edges(
                 new double[] {color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0},
                 thickness, strength, Objects.requireNonNull(outline, "outline"));
-        return new SpriteExporter(framing, angles, axisGradients, depthShading, newEdges, alphaCutoff, ambient);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, newEdges, alphaCutoff, ambient, filePrefix);
     }
 
     /**
@@ -217,16 +236,16 @@ public final class SpriteExporter implements Exporter {
         if (!(cutoff >= 0 && cutoff <= 1)) {
             throw new IllegalArgumentException("cutoff must be between 0 and 1: " + cutoff);
         }
-        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, cutoff, ambient);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, cutoff, ambient, filePrefix);
     }
 
-    /** Writes one PNG per angle into the directory {@code out}, named by {@link ViewAngle#fileName()}. */
+    /** Writes one PNG per angle into the directory {@code out}, named by {@link #fileName}. */
     @Override
     public void export(Mesh mesh, Path out) throws IOException {
         Files.createDirectories(out);
         List<BufferedImage> images = renderAll(mesh);
         for (int i = 0; i < angles.size(); i++) {
-            writePng(images.get(i), out.resolve(angles.get(i).fileName() + ".png"));
+            writePng(images.get(i), out.resolve(fileName(angles.get(i))));
         }
     }
 

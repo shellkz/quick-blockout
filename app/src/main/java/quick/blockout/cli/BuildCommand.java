@@ -19,11 +19,14 @@ import quick.blockout.mesh.Mesh;
 import quick.blockout.solid.Solid;
 
 /**
- * {@code build <format> <model.json> [out] [--preview] [--ppu <n>]}: reads a model file,
+ * {@code build <format> <model.json> [out] [--preview [file.png]] [--ppu <n>]}: reads a model file,
  * builds its mesh and exports it. {@code --ppu} renders sprites at a fixed number of
- * pixels per unit, overriding the file's {@code "size"} or {@code "ppu"}. Without {@code out}, it writes to {@code ./<model name>} (a folder
- * for sprites, {@code .obj} for obj). {@code --preview} also writes
- * {@code <out>_preview.png}: front, 45 degrees and side views, enlarged to at least
+ * pixels per unit, overriding the file's {@code "size"} or {@code "ppu"}. Without
+ * {@code out}, it writes next to the model file: a {@code sprites} folder for sprites,
+ * {@code <model name>.obj} for obj. Sprite files are named
+ * {@code <model name>_yaw045_pitch030.png}. {@code --preview} also writes a preview
+ * image, to the given {@code .png} file or else {@code <model name>_preview.png} next to
+ * the output: front, 45 degrees and side views, enlarged to at least
  * {@value #PREVIEW_MIN_SIZE} pixels each. The file holds {@code "solid"} (the solid tree, see {@link SolidJson}) and,
  * for sprites, an optional {@code "sprite"} object with the render settings.
  */
@@ -51,23 +54,24 @@ public final class BuildCommand implements Command {
 
     @Override
     public String arguments() {
-        return "<sprite|obj|gltf> <model.json> [out] [--preview] [--ppu <n>]";
+        return "<sprite|obj|gltf> <model.json> [out] [--preview [file.png]] [--ppu <n>]";
     }
 
     @Override
     public String summary() {
-        return "build a model file (out defaults to ./<model name>)";
+        return "build a model file (out defaults to sprites/ or <name>.obj next to it)";
     }
 
     @Override
     public void run(List<String> args, PrintStream out) throws IOException {
         List<String> rest = new ArrayList<>(args);
-        boolean preview = rest.remove(PREVIEW_FLAG);
+        Path previewFile = takePreview(rest);
+        boolean preview = previewFile != null;
         Double ppu = takePpu(rest);
         for (String arg : rest) {
             if (arg.startsWith("--")) {
                 throw new UsageException("unknown option \"" + arg + "\" (expected " + PREVIEW_FLAG
-                        + " or " + PPU_FLAG + " <n>)");
+                        + " [file.png] or " + PPU_FLAG + " <n>)");
             }
         }
         if (rest.size() < 2 || rest.size() > 3) {
@@ -82,8 +86,9 @@ public final class BuildCommand implements Command {
             throw new UsageException("unknown format \"" + format + "\" (expected sprite or obj)");
         }
         String name = stem(in.getFileName().toString());
+        Path folder = in.toAbsolutePath().getParent();
         Path target = rest.size() == 3 ? Path.of(rest.get(2))
-                : Path.of(format.equals("obj") ? name + ".obj" : name);
+                : folder.resolve(format.equals("obj") ? name + ".obj" : "sprites");
 
         String text;
         try {
@@ -104,13 +109,14 @@ public final class BuildCommand implements Command {
             new ObjExporter().export(mesh, target);
             out.println("wrote " + target + " (" + mesh.triangleCount() + " triangles)");
         } else {
-            SpriteExporter sprites = SpriteStyle.create(sprite.framing(), sprite.angles(), sprite.edges());
+            SpriteExporter sprites = SpriteStyle.create(sprite.framing(), sprite.angles(), sprite.edges())
+                    .withFilePrefix(name + "_");
             SpriteExporter.Canvas canvas = canvas(sprites, mesh, sprite);
             sprites.export(mesh, target);
             out.println("wrote " + sprite.angles().size() + " sprites, " + canvas.width() + " x "
                     + canvas.height() + ", to " + target + " (" + mesh.triangleCount() + " triangles):");
             for (ViewAngle angle : sprite.angles()) {
-                out.println("  " + angle.fileName() + ".png");
+                out.println("  " + sprites.fileName(angle));
             }
             if (sprite.framing() instanceof Framing.PixelsPerUnit) {
                 out.printf("anchor (footprint center at the bottom of the model): pixel %s, %s "
@@ -119,7 +125,9 @@ public final class BuildCommand implements Command {
             }
         }
         if (preview) {
-            Path previewFile = previewPath(target);
+            if (previewFile.equals(DEFAULT_PREVIEW)) {
+                previewFile = target.toAbsolutePath().normalize().resolveSibling(name + "_preview.png");
+            }
             SpriteExporter views = SpriteStyle.create(sprite.framing(), PREVIEW_ANGLES, sprite.edges());
             canvas(views, mesh, sprite);
             new PreviewExporter(views, PREVIEW_MIN_SIZE).export(mesh, previewFile);
@@ -167,11 +175,24 @@ public final class BuildCommand implements Command {
         return value == Math.rint(value) ? String.valueOf((long) value) : String.valueOf(value);
     }
 
-    /** {@code signpost} -> {@code signpost_preview.png}, {@code car.obj} -> {@code car_preview.png}. */
-    private static Path previewPath(Path target) {
-        Path full = target.toAbsolutePath().normalize();
-        String base = full.getFileName() == null ? "model" : stem(full.getFileName().toString());
-        return full.resolveSibling(base + "_preview.png");
+    /** Stands for "--preview without a file": the default place next to the output. */
+    private static final Path DEFAULT_PREVIEW = Path.of("");
+
+    /**
+     * Removes {@code --preview} and its optional file from {@code args}. The next
+     * argument is the preview file only if it ends in {@code .png}, so it is never
+     * mistaken for the output path. Returns null without {@code --preview},
+     * {@link #DEFAULT_PREVIEW} without a file.
+     */
+    private static Path takePreview(List<String> args) {
+        int i = args.indexOf(PREVIEW_FLAG);
+        if (i < 0) {
+            return null;
+        }
+        boolean hasFile = i + 1 < args.size() && args.get(i + 1).toLowerCase().endsWith(".png");
+        Path file = hasFile ? Path.of(args.get(i + 1)) : DEFAULT_PREVIEW;
+        args.subList(i, hasFile ? i + 2 : i + 1).clear();
+        return file;
     }
 
     /** The file name without its last extension. */

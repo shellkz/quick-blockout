@@ -30,7 +30,7 @@
 ## 2. 透過cli存取
 
   - `quick-blockout explain`：輸出規則與完整範例，給`llm`的解釋
-  - `quick-blockout build <sprite|obj|gltf> <json> [out] [--preview]`：輸入json，輸出不同格式檔案(主要是模型和sprite)
+  - `quick-blockout build <sprite|obj|gltf> <json> [out] [--preview [file.png]] [--ppu <n>]`：輸入json，輸出不同格式檔案(主要是模型和sprite)
 
 
 ## 3. 讓LLM存取cli
@@ -66,15 +66,21 @@ Relative paths in the arguments are resolved from the current directory.
 
 1. Run `explain` first, once per conversation, and follow its rules and examples:
    `java -jar C:/path/to/app-all.jar explain`
-2. Write the model as a JSON file. Keep it next to the output so it can be edited and rebuilt later.
+2. Write the model as a JSON file in its own folder, named after the model, such as
+   `dumpster/dumpster.json`. build writes next to it: `sprites/<name>_yaw045_pitch030.png`
+   and so on for sprites, `<name>.obj` for a mesh. Keep the JSON there so it can be
+   edited and rebuilt later.
 3. Build:
-   - sprites: `java -jar C:/path/to/app-all.jar build sprite <model.json> <out-dir> --preview`
-   - mesh: `java -jar C:/path/to/app-all.jar build obj <model.json> <out.obj> --preview`
+   - sprites: `java -jar C:/path/to/app-all.jar build sprite <model.json> --preview <temp>/<name>_preview.png`
+   - mesh: `java -jar C:/path/to/app-all.jar build obj <model.json> --preview <temp>/<name>_preview.png`
+   - `<temp>` is your own scratch folder (such as a scratchpad), or else the system
+     temp folder. Keep previews out of the game project, so the engine does not
+     import them.
 4. If the exit code is not 0, read the error: it starts with the JSON path of the problem
    (for example `solid.union[2].cylinder.radius`). Fix that spot and build again.
    Exit code 1 means an invalid model file, 2 a wrong command line.
-5. Do not open the images yourself. `<out>_preview.png` is written next to the output
-   (front, 45 degrees and side views). If you have a tool that sends a file to the user,
+5. Do not open the images yourself. The preview (front, 45 degrees and side views) is
+   the file given to `--preview`. If you have a tool that sends a file to the user,
    send the preview with it; otherwise report its path as a link, so the user can check the shape.
    Look at it only if the user says something is wrong.
 
@@ -94,12 +100,13 @@ Sprites for one game should share one scale, in pixels per meter (ppu).
 ## Variants
 
 When the user asks for a variant of an existing model (for example "the signpost, but
-with a square sign"), copy its JSON to a new file named after the variant, change only
-the parts asked for, and build it into its own output folder. Leave the original JSON
+with a square sign"), copy its JSON into a new folder named after the variant (such as
+`square_signpost/square_signpost.json`), change only the parts asked for, and build it
+there. Leave the original JSON
 and its sprites as they are, unless the user asks to change the original.
 
-Put the output where the user asks; in a game project, usually its asset folder, such as
-`assets/sprites/<model>/`. If unsure, ask.
+Put the model's folder where the user asks; in a game project, usually its asset folder,
+such as `assets/sprites/<model>/`. If unsure, ask.
 ````
 
 寫在 `CLAUDE.md` 時，不需要開頭 `---` 之間的那段，其餘內容照貼即可（同樣要改 jar 路徑）。
