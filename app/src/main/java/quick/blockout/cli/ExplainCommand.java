@@ -15,14 +15,16 @@ public final class ExplainCommand implements Command {
 
             COMMANDS
               quick-blockout explain                                  this text
-              quick-blockout build sprite <model.json> [out-dir] [--preview]
+              quick-blockout build sprite <model.json> [out-dir] [--preview] [--ppu <n>]
                                                                       one PNG per view angle
-              quick-blockout build obj <model.json> [out.obj] [--preview]
+              quick-blockout build obj <model.json> [out.obj] [--preview] [--ppu <n>]
                                                                       mesh for Blender etc.
               quick-blockout demo [out-dir]                           built-in example models
             Without an out path, build writes to ./<model name> (./<model name>.obj for obj).
             --preview also writes <out>_preview.png next to the output: front, 45 degrees
             and side views side by side, enlarged to at least 256 px each, for a quick look.
+            --ppu <n> renders at n pixels per meter (see SPRITE SETTINGS), overriding the
+            file's "size" or "ppu". Use it when a project needs one scale for all models.
             Exit code: 0 ok, 1 invalid model (or I/O error), 2 wrong command line.
             Errors start with the JSON path of the problem, for example
               error: solid.union[2].cylinder: radii must be zero or more and finite
@@ -65,14 +67,22 @@ public final class ExplainCommand implements Command {
               Its bottom is a point: a ball on the ground has its center at y = radius.
 
             SPRITE SETTINGS (all optional)
-              "size": 64          width and height in pixels
+              "size": 64          width and height in pixels; the model is fit to the image
+              "ppu": 48           pixels per meter, instead of "size"; the image size follows
+                                  the model
               "pitch": 30         degrees looking down: 0 level, 90 straight down
               "directions": 8     views evenly around the model, from the front (8 = every 45 degrees)
               "angles": [[yaw, pitch], ...]   exact views instead of pitch / directions
               "edges": true       dark lines at creases and steps; false suits round models
-            Files are named like yaw045_pitch030.png. Each model is fit to the image, so
-            the scale differs between models. Sizes: 64 for props, 128-256 for vehicles
-            and buildings.
+            Files are named like yaw045_pitch030.png.
+            With "size", each model is fit to the image, so the scale differs between
+            models. Sizes: 64 for props, 128-256 for vehicles and buildings.
+            With "ppu", every model has the same scale, so small things come out small
+            (for a game: ppu = tile pixels / tile meters, e.g. 48 px tiles of 1 m -> 48).
+            All views of a model share one image size; the width is even. build prints
+            the anchor pixel, the center of the model's footprint at its bottom; it is
+            the same in every view, so use it as the sprite's pivot in the game engine.
+            Do not give both "size" and "ppu".
 
             TIPS
             - Blockout means a few big shapes, not detail. Keep sizes roughly real, and

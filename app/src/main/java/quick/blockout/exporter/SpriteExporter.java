@@ -18,9 +18,10 @@ import quick.blockout.mesh.Mesh;
  * Renders the mesh from several angles into square PNGs with a transparent background,
  * one file per {@link ViewAngle}, using a small software rasterizer.
  *
- * <p>The projection is orthographic. The view is framed on the mesh's bounding sphere,
- * which looks the same from every direction, so the model has the same scale in every
- * sprite. The light is re-aimed for every shot: it comes from the side of the model
+ * <p>The projection is orthographic. {@link Framing} sets the image size and scale: fit
+ * to a fixed size ({@link Framing.Fit}, the default), or a fixed number of pixels per
+ * unit ({@link Framing.PixelsPerUnit}). Either way, all sprites of a model share one
+ * scale and image size. The light is re-aimed for every shot: it comes from the side of the model
  * opposite the camera and shines toward the camera, tilted down {@value #LIGHT_PITCH}
  * degrees, whatever the camera's own pitch. An {@link AmbientCube}, also set relative to
  * the camera, fills in the sides the main light misses ({@link #withAmbient}).
@@ -69,7 +70,7 @@ public final class SpriteExporter implements Exporter {
     private static final Tint NO_TINT = new Tint(new double[] {0, 0, 0}, 0, 1);
     private static final Edges NO_EDGES = new Edges(new double[] {0, 0, 0}, 0, 1, EdgeOutline.NONE);
 
-    private final int size;
+    private final Framing framing;
     private final List<ViewAngle> angles;
     private final Map<GradientAxis, Tint> axisGradients;
     private final Tint depthShading;
@@ -87,18 +88,23 @@ public final class SpriteExporter implements Exporter {
      * @param angles one sprite is written per angle
      */
     public SpriteExporter(int size, List<ViewAngle> angles) {
-        this(size, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES, 0, AmbientCube.DEFAULT);
+        this(new Framing.Fit(size), angles);
     }
 
-    private SpriteExporter(int size, List<ViewAngle> angles, Map<GradientAxis, Tint> axisGradients,
+    /**
+     * Like {@link #SpriteExporter(int, List)}, with the image size and scale set by
+     * {@code framing}: fit to a fixed size, or a fixed number of pixels per unit.
+     */
+    public SpriteExporter(Framing framing, List<ViewAngle> angles) {
+        this(framing, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES, 0, AmbientCube.DEFAULT);
+    }
+
+    private SpriteExporter(Framing framing, List<ViewAngle> angles, Map<GradientAxis, Tint> axisGradients,
             Tint depthShading, Edges edges, double alphaCutoff, AmbientCube ambient) {
-        if (size <= 0) {
-            throw new IllegalArgumentException("size must be positive: " + size);
-        }
         if (angles.isEmpty()) {
             throw new IllegalArgumentException("at least one angle is needed");
         }
-        this.size = size;
+        this.framing = Objects.requireNonNull(framing, "framing");
         this.angles = List.copyOf(angles);
         this.axisGradients = new EnumMap<>(GradientAxis.class);
         this.axisGradients.putAll(axisGradients);
@@ -114,7 +120,7 @@ public final class SpriteExporter implements Exporter {
      * {@link AmbientCube#uniform} gives the same light from every side.
      */
     public SpriteExporter withAmbient(AmbientCube ambient) {
-        return new SpriteExporter(size, angles, axisGradients, depthShading, edges, alphaCutoff, ambient);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient);
     }
 
     /** {@link #withAxisGradient(GradientAxis, Color, double, double)} with contrast 1. */
@@ -136,7 +142,7 @@ public final class SpriteExporter implements Exporter {
         Map<GradientAxis, Tint> gradients = new EnumMap<>(GradientAxis.class);
         gradients.putAll(axisGradients);
         gradients.put(axis, Tint.of(color, strength, contrast));
-        return new SpriteExporter(size, angles, gradients, depthShading, edges, alphaCutoff, ambient);
+        return new SpriteExporter(framing, angles, gradients, depthShading, edges, alphaCutoff, ambient);
     }
 
     /** {@link #withDepthShading(Color, double, double)} with contrast 1. */
@@ -159,7 +165,7 @@ public final class SpriteExporter implements Exporter {
      *                 farthest parts (see class doc)
      */
     public SpriteExporter withDepthShading(Color color, double strength, double contrast) {
-        return new SpriteExporter(size, angles, axisGradients, Tint.of(color, strength, contrast),
+        return new SpriteExporter(framing, angles, axisGradients, Tint.of(color, strength, contrast),
                 edges, alphaCutoff, ambient);
     }
 
@@ -196,7 +202,7 @@ public final class SpriteExporter implements Exporter {
         Edges newEdges = new Edges(
                 new double[] {color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0},
                 thickness, strength, Objects.requireNonNull(outline, "outline"));
-        return new SpriteExporter(size, angles, axisGradients, depthShading, newEdges, alphaCutoff, ambient);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, newEdges, alphaCutoff, ambient);
     }
 
     /**
@@ -211,7 +217,7 @@ public final class SpriteExporter implements Exporter {
         if (!(cutoff >= 0 && cutoff <= 1)) {
             throw new IllegalArgumentException("cutoff must be between 0 and 1: " + cutoff);
         }
-        return new SpriteExporter(size, angles, axisGradients, depthShading, edges, cutoff, ambient);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, cutoff, ambient);
     }
 
     /** Writes one PNG per angle into the directory {@code out}, named by {@link ViewAngle#fileName()}. */
@@ -227,11 +233,94 @@ public final class SpriteExporter implements Exporter {
     /** Renders one image per angle, in the order of the angles, without writing files. */
     public List<BufferedImage> renderAll(Mesh mesh) {
         Bounds bounds = Bounds.of(mesh.positions());
+        Frame frame = frame(mesh, bounds);
         List<BufferedImage> images = new ArrayList<>();
         for (ViewAngle angle : angles) {
-            images.add(render(mesh, bounds, angle));
+            images.add(render(mesh, bounds, frame, angle));
         }
         return images;
+    }
+
+    /**
+     * Image size of every sprite of {@code mesh}, and where the frame's anchor lands, in
+     * pixels from the top left corner. With {@link Framing.PixelsPerUnit} the anchor is
+     * the center of the model's footprint at its lowest point; with {@link Framing.Fit}
+     * it is the center of the model's bounding box.
+     *
+     * @throws IllegalArgumentException if {@link Framing.PixelsPerUnit} would make an
+     *                                  image larger than {@link Framing.PixelsPerUnit#MAX_SIZE}
+     */
+    public Canvas canvas(Mesh mesh) {
+        Frame frame = frame(mesh, Bounds.of(mesh.positions()));
+        return new Canvas(frame.width(), frame.height(),
+                frame.originX() / SUPERSAMPLE, frame.originY() / SUPERSAMPLE);
+    }
+
+    /** Size of the sprites in pixels, and their anchor point (see {@link #canvas}). */
+    public record Canvas(int width, int height, double anchorX, double anchorY) {
+    }
+
+    /**
+     * How a model maps onto the sample grid, shared by all its views: the image size,
+     * samples per world unit, and the world point ({@code pivot}) that lands on sample
+     * position ({@code originX}, {@code originY}).
+     */
+    private record Frame(int width, int height, double scale, double sampleWidth, double[] pivot,
+            double originX, double originY) {
+    }
+
+    private Frame frame(Mesh mesh, Bounds bounds) {
+        return switch (framing) {
+            case Framing.Fit fit -> {
+                int samples = fit.size() * SUPERSAMPLE;
+                yield new Frame(fit.size(), fit.size(), samples / 2.0 / bounds.radius(),
+                        2 * bounds.radius() / samples,
+                        new double[] {bounds.cx(), bounds.cy(), bounds.cz()}, samples / 2.0, samples / 2.0);
+            }
+            case Framing.PixelsPerUnit p -> pixelsPerUnitFrame(mesh, bounds, p.ppu());
+        };
+    }
+
+    /**
+     * One image size for all views: the model turns about the vertical line through its
+     * footprint center, so horizontally it never reaches past the farthest vertex from
+     * that line ({@code reach}); vertically, a view at pitch p shows the height scaled by
+     * cos p, and the footprint adds up to reach * |sin p| above and below.
+     */
+    private Frame pixelsPerUnitFrame(Mesh mesh, Bounds bounds, double ppu) {
+        double cx = bounds.cx();
+        double cz = bounds.cz();
+        double floor = bounds.min()[1];
+        double height = bounds.max()[1] - floor;
+        float[] positions = mesh.positions();
+        double reachSquared = 0;
+        for (int i = 0; i < positions.length; i += 3) {
+            double dx = positions[i] - cx;
+            double dz = positions[i + 2] - cz;
+            reachSquared = Math.max(reachSquared, dx * dx + dz * dz);
+        }
+        double reach = Math.sqrt(reachSquared);
+        double above = 0;
+        double below = 0;
+        for (ViewAngle angle : angles) {
+            double pitch = Math.toRadians(angle.pitch());
+            double tilt = Math.abs(Math.sin(pitch)) * reach;
+            above = Math.max(above, Math.cos(pitch) * height + tilt);
+            below = Math.max(below, tilt);
+        }
+        int padding = Framing.PixelsPerUnit.PADDING;
+        int halfWidth = (int) Math.ceil(reach * ppu) + padding;
+        int width = 2 * halfWidth;  // even, with the anchor exactly in the middle
+        int anchorY = padding + (int) Math.ceil(above * ppu);
+        int imageHeight = anchorY + (int) Math.ceil(below * ppu) + padding;
+        int max = Framing.PixelsPerUnit.MAX_SIZE;
+        if (width > max || imageHeight > max) {
+            throw new IllegalArgumentException(String.format(
+                    "at %s pixels per unit the sprites would be %d x %d, over the %d limit; "
+                            + "use a smaller ppu", ppu, width, imageHeight, max));
+        }
+        return new Frame(width, imageHeight, ppu * SUPERSAMPLE, 1 / (ppu * SUPERSAMPLE),
+                new double[] {cx, floor, cz}, halfWidth * SUPERSAMPLE, anchorY * SUPERSAMPLE);
     }
 
     static void writePng(BufferedImage image, Path file) throws IOException {
@@ -240,11 +329,13 @@ public final class SpriteExporter implements Exporter {
         }
     }
 
-    private BufferedImage render(Mesh mesh, Bounds bounds, ViewAngle angle) {
+    private BufferedImage render(Mesh mesh, Bounds bounds, Frame frame, ViewAngle angle) {
         Camera camera = Camera.orbit(angle);
         double[] toLight = towardLight(angle);
-        int samples = size * SUPERSAMPLE;
-        double scale = samples / 2.0 / bounds.radius();
+        int sw = frame.width() * SUPERSAMPLE;
+        int sh = frame.height() * SUPERSAMPLE;
+        double scale = frame.scale();
+        double[] pivot = frame.pivot();
 
         float[] positions = mesh.positions();
         float[] normals = mesh.normals();
@@ -260,12 +351,14 @@ public final class SpriteExporter implements Exporter {
         double[] light = new double[vertexCount];
         for (int v = 0; v < vertexCount; v++) {
             int i = v * 3;
-            double x = positions[i] - bounds.cx();
-            double y = positions[i + 1] - bounds.cy();
-            double z = positions[i + 2] - bounds.cz();
-            sx[v] = samples / 2.0 + camera.right(x, y, z) * scale;
-            sy[v] = samples / 2.0 - camera.up(x, y, z) * scale;
-            depth[v] = camera.back(x, y, z);
+            double x = positions[i] - pivot[0];
+            double y = positions[i + 1] - pivot[1];
+            double z = positions[i + 2] - pivot[2];
+            sx[v] = frame.originX() + camera.right(x, y, z) * scale;
+            sy[v] = frame.originY() - camera.up(x, y, z) * scale;
+            // Depth is measured from the bounding sphere's center, for depth shading.
+            depth[v] = camera.back(positions[i] - bounds.cx(), positions[i + 1] - bounds.cy(),
+                    positions[i + 2] - bounds.cz());
 
             double lambert = Math.max(0,
                     normals[i] * toLight[0] + normals[i + 1] * toLight[1] + normals[i + 2] * toLight[2]);
@@ -277,7 +370,7 @@ public final class SpriteExporter implements Exporter {
         }
 
         // Per sample: nearest depth, its lit color (r, g, b), world position and normal.
-        int sampleCount = samples * samples;
+        int sampleCount = sw * sh;
         double[] zBuffer = new double[sampleCount];
         Arrays.fill(zBuffer, Double.NEGATIVE_INFINITY);
         double[] lit = new double[sampleCount * 3];
@@ -296,9 +389,9 @@ public final class SpriteExporter implements Exporter {
                 continue;
             }
             int minX = Math.max(0, (int) Math.floor(Math.min(sx[a], Math.min(sx[b], sx[c]))));
-            int maxX = Math.min(samples - 1, (int) Math.ceil(Math.max(sx[a], Math.max(sx[b], sx[c]))));
+            int maxX = Math.min(sw - 1, (int) Math.ceil(Math.max(sx[a], Math.max(sx[b], sx[c]))));
             int minY = Math.max(0, (int) Math.floor(Math.min(sy[a], Math.min(sy[b], sy[c]))));
-            int maxY = Math.min(samples - 1, (int) Math.ceil(Math.max(sy[a], Math.max(sy[b], sy[c]))));
+            int maxY = Math.min(sh - 1, (int) Math.ceil(Math.max(sy[a], Math.max(sy[b], sy[c]))));
             for (int py = minY; py <= maxY; py++) {
                 double y = py + 0.5;
                 for (int px = minX; px <= maxX; px++) {
@@ -311,7 +404,7 @@ public final class SpriteExporter implements Exporter {
                         continue;
                     }
                     double z = wa * depth[a] + wb * depth[b] + wc * depth[c];
-                    int index = py * samples + px;
+                    int index = py * sw + px;
                     if (z > zBuffer[index]) {
                         zBuffer[index] = z;
                         double brightness = wa * light[a] + wb * light[b] + wc * light[c];
@@ -329,9 +422,9 @@ public final class SpriteExporter implements Exporter {
             }
         }
         boolean[] edgeMask = edges.thickness() > 0
-                ? findEdges(zBuffer, world, normal, samples, 2 * bounds.radius() / samples)
+                ? findEdges(zBuffer, world, normal, sw, sh, frame.sampleWidth())
                 : null;
-        return downsample(zBuffer, lit, world, edgeMask, samples, bounds);
+        return downsample(zBuffer, lit, world, edgeMask, frame, bounds);
     }
 
     /**
@@ -347,24 +440,24 @@ public final class SpriteExporter implements Exporter {
      * @param sampleWidth world size of one sample
      */
     private boolean[] findEdges(double[] zBuffer, double[] world, double[] normal,
-            int samples, double sampleWidth) {
+            int sw, int sh, double sampleWidth) {
         double stepTolerance = STEP_SAMPLES * sampleWidth;
         boolean centered = edges.outline() == EdgeOutline.CENTERED;
-        boolean[] covered = new boolean[samples * samples];
+        boolean[] covered = new boolean[sw * sh];
         for (int i = 0; i < covered.length; i++) {
             covered[i] = zBuffer[i] != Double.NEGATIVE_INFINITY;
         }
 
-        boolean[] mask = new boolean[samples * samples];
-        for (int y = 0; y < samples; y++) {
-            for (int x = 0; x < samples; x++) {
-                int i = y * samples + x;
+        boolean[] mask = new boolean[sw * sh];
+        for (int y = 0; y < sh; y++) {
+            for (int x = 0; x < sw; x++) {
+                int i = y * sw + x;
                 // Right and lower neighbors, so each pair is checked once.
-                if (x + 1 < samples) {
+                if (x + 1 < sw) {
                     markIfBoundary(i, i + 1, covered, world, normal, stepTolerance, centered, mask);
                 }
-                if (y + 1 < samples) {
-                    markIfBoundary(i, i + samples, covered, world, normal, stepTolerance, centered, mask);
+                if (y + 1 < sh) {
+                    markIfBoundary(i, i + sw, covered, world, normal, stepTolerance, centered, mask);
                 }
             }
         }
@@ -372,7 +465,7 @@ public final class SpriteExporter implements Exporter {
         // SUPERSAMPLE samples, half on each side.
         int radius = (edges.thickness() - 1) * SUPERSAMPLE / 2;
         if (radius > 0) {
-            mask = dilate(mask, samples, radius);
+            mask = dilate(mask, sw, sh, radius);
         }
 
         if (edges.outline() == EdgeOutline.INSIDE) {
@@ -380,7 +473,7 @@ public final class SpriteExporter implements Exporter {
             for (int i = 0; i < covered.length; i++) {
                 background[i] = !covered[i];
             }
-            boolean[] nearBackground = dilate(background, samples, edges.thickness() * SUPERSAMPLE);
+            boolean[] nearBackground = dilate(background, sw, sh, edges.thickness() * SUPERSAMPLE);
             for (int i = 0; i < mask.length; i++) {
                 mask[i] |= nearBackground[i];
             }
@@ -431,26 +524,26 @@ public final class SpriteExporter implements Exporter {
     }
 
     /** Grows the marked area by {@code radius} samples in every direction (a square). */
-    private static boolean[] dilate(boolean[] mask, int samples, int radius) {
+    private static boolean[] dilate(boolean[] mask, int sw, int sh, int radius) {
         boolean[] horizontal = new boolean[mask.length];
-        for (int y = 0; y < samples; y++) {
-            for (int x = 0; x < samples; x++) {
-                if (!mask[y * samples + x]) {
+        for (int y = 0; y < sh; y++) {
+            for (int x = 0; x < sw; x++) {
+                if (!mask[y * sw + x]) {
                     continue;
                 }
-                for (int k = Math.max(0, x - radius); k <= Math.min(samples - 1, x + radius); k++) {
-                    horizontal[y * samples + k] = true;
+                for (int k = Math.max(0, x - radius); k <= Math.min(sw - 1, x + radius); k++) {
+                    horizontal[y * sw + k] = true;
                 }
             }
         }
         boolean[] result = new boolean[mask.length];
-        for (int y = 0; y < samples; y++) {
-            for (int x = 0; x < samples; x++) {
-                if (!horizontal[y * samples + x]) {
+        for (int y = 0; y < sh; y++) {
+            for (int x = 0; x < sw; x++) {
+                if (!horizontal[y * sw + x]) {
                     continue;
                 }
-                for (int k = Math.max(0, y - radius); k <= Math.min(samples - 1, y + radius); k++) {
-                    result[k * samples + x] = true;
+                for (int k = Math.max(0, y - radius); k <= Math.min(sh - 1, y + radius); k++) {
+                    result[k * sw + x] = true;
                 }
             }
         }
@@ -464,16 +557,19 @@ public final class SpriteExporter implements Exporter {
      * @param edgeMask samples painted in the edge color, or {@code null} for no edges
      */
     private BufferedImage downsample(double[] zBuffer, double[] lit, double[] world,
-            boolean[] edgeMask, int samples, Bounds bounds) {
-        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            boolean[] edgeMask, Frame frame, Bounds bounds) {
+        int width = frame.width();
+        int height = frame.height();
+        int sw = width * SUPERSAMPLE;
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         double[] color = new double[3];
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
                 int covered = 0;
                 double[] sum = new double[3];
                 for (int dy = 0; dy < SUPERSAMPLE; dy++) {
                     for (int dx = 0; dx < SUPERSAMPLE; dx++) {
-                        int index = (y * SUPERSAMPLE + dy) * samples + (x * SUPERSAMPLE + dx);
+                        int index = (y * SUPERSAMPLE + dy) * sw + (x * SUPERSAMPLE + dx);
                         boolean onModel = zBuffer[index] != Double.NEGATIVE_INFINITY;
                         boolean onEdge = edgeMask != null && edgeMask[index];
                         if (onModel) {

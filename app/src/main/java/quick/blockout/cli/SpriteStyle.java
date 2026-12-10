@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import quick.blockout.exporter.AmbientCube;
 import quick.blockout.exporter.EdgeOutline;
+import quick.blockout.exporter.Framing;
 import quick.blockout.exporter.GradientAxis;
 import quick.blockout.exporter.SpriteExporter;
 import quick.blockout.exporter.ViewAngle;
@@ -29,8 +30,13 @@ public final class SpriteStyle {
 
     /** The shared look; only size, angles and edge lines differ per model. */
     public static SpriteExporter create(int size, List<ViewAngle> angles, boolean edges) {
+        return create(new Framing.Fit(size), angles, edges);
+    }
+
+    /** The shared look at any {@link Framing}: fit to a size, or a fixed pixels per unit. */
+    public static SpriteExporter create(Framing framing, List<ViewAngle> angles, boolean edges) {
         Color shadow = new Color(40, 45, 60);
-        SpriteExporter sprites = new SpriteExporter(size, angles)
+        SpriteExporter sprites = new SpriteExporter(framing, angles)
                 .withAmbient(AmbientCube.DEFAULT)  // fill light by facing, relative to the camera
                 .withAxisGradient(GradientAxis.Y, shadow, 0.2, 4)  // darker toward the floor
                 //.withAxisGradient(GradientAxis.Z, shadow, 0.2, 1)  // a little darker toward the back

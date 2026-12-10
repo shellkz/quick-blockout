@@ -78,6 +78,19 @@ Relative paths in the arguments are resolved from the current directory.
    send the preview with it; otherwise report its path as a link, so the user can check the shape.
    Look at it only if the user says something is wrong.
 
+## Scale
+
+Sprites for one game should share one scale, in pixels per meter (ppu).
+1. Find the project's ppu: a "quick-blockout ppu" line in the project's CLAUDE.md,
+   or "ppu" in model JSON files built earlier in this project.
+2. If there is none, ask the user once: what ppu to use (tile pixels / tile meters,
+   e.g. 48 px tiles of 1 m -> 48), or whether to fit each model to a fixed size
+   instead. Write the answer into the project's CLAUDE.md, such as
+   `quick-blockout ppu: 48` or `quick-blockout ppu: none (fit to size)`.
+3. Put it in the model file as "sprite": {"ppu": 48} (no "size"), so rebuilds and
+   variants keep the same scale. build prints the anchor pixel: tell the user, it is
+   the sprite's pivot for the game engine.
+
 ## Variants
 
 When the user asks for a variant of an existing model (for example "the signpost, but

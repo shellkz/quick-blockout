@@ -12,30 +12,33 @@ import quick.blockout.mesh.Mesh;
 /**
  * Writes one PNG that shows the model from a few angles side by side, for checking a
  * model at a glance. Each view is enlarged by a whole-number factor with nearest-neighbor
- * scaling, so pixels stay square and sharp, until it is at least {@code minSize} wide.
+ * scaling, so pixels stay square and sharp, until its longer side is at least
+ * {@code minSize}.
  */
 public final class PreviewExporter implements Exporter {
 
     private final SpriteExporter views;
-    private final int factor;
+    private final int minSize;
 
     /**
      * @param views   renders the views, in the order they appear from left to right
-     * @param size    the size {@code views} renders at
-     * @param minSize the least size of each view in the preview
+     * @param minSize the least length of each view's longer side in the preview
      */
-    public PreviewExporter(SpriteExporter views, int size, int minSize) {
-        if (size < 1 || minSize < 1) {
-            throw new IllegalArgumentException("sizes must be positive: " + size + ", " + minSize);
+    public PreviewExporter(SpriteExporter views, int minSize) {
+        if (minSize < 1) {
+            throw new IllegalArgumentException("minSize must be positive: " + minSize);
         }
         this.views = views;
-        this.factor = Math.max(1, (minSize + size - 1) / size);  // ceil(minSize / size)
+        this.minSize = minSize;
     }
 
     /** Writes the preview to the file {@code out}. */
     @Override
     public void export(Mesh mesh, Path out) throws IOException {
         List<BufferedImage> images = views.renderAll(mesh);
+        // All views share one image size.
+        int side = Math.max(images.get(0).getWidth(), images.get(0).getHeight());
+        int factor = Math.max(1, (minSize + side - 1) / side);  // ceil(minSize / side)
         int gap = factor;  // one source pixel between views
         int width = -gap;
         int height = 0;
