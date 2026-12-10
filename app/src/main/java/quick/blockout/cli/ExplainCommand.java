@@ -15,7 +15,7 @@ public final class ExplainCommand implements Command {
 
             COMMANDS
               quick-blockout explain                                  this text
-              quick-blockout build sprite <model.json> [out-dir] [--preview [file.png]] [--ppu <n>]
+              quick-blockout build sprite <model.json> [out-dir] [--preview [file.png]] [--ppu <n>] [--sheet]
                                                                       one PNG per view angle
               quick-blockout build obj <model.json> [out.obj] [--preview [file.png]] [--ppu <n>]
                                                                       mesh for Blender etc.
@@ -26,6 +26,10 @@ public final class ExplainCommand implements Command {
             by side, enlarged to at least 256 px each, for a quick look. It goes to the
             given .png file, or else to <model name>_preview.png next to the output. Give
             a file outside the game project, so the engine does not import it.
+            --sheet writes one sprite sheet, <out-dir>/<model name>_sheet.png, instead of one
+            PNG per view: the views in one row, left to right in the order of the angles
+            (yaw 0, 45, 90, ... by default), all the same size, no gaps. In Godot, set the
+            Sprite2D's hframes to the number of views. build lists the frame order.
             --ppu <n> renders at n pixels per meter (see SPRITE SETTINGS), overriding the
             file's "size" or "ppu". Use it when a project needs one scale for all models.
             Exit code: 0 ok, 1 invalid model (or I/O error), 2 wrong command line.

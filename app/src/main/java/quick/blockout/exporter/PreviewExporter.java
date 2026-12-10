@@ -1,10 +1,7 @@
 package quick.blockout.exporter;
 
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import quick.blockout.mesh.Mesh;
@@ -39,30 +36,7 @@ public final class PreviewExporter implements Exporter {
         // All views share one image size.
         int side = Math.max(images.get(0).getWidth(), images.get(0).getHeight());
         int factor = Math.max(1, (minSize + side - 1) / side);  // ceil(minSize / side)
-        int gap = factor;  // one source pixel between views
-        int width = -gap;
-        int height = 0;
-        for (BufferedImage image : images) {
-            width += image.getWidth() * factor + gap;
-            height = Math.max(height, image.getHeight() * factor);
-        }
-        BufferedImage sheet = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = sheet.createGraphics();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            int x = 0;
-            for (BufferedImage image : images) {
-                g.drawImage(image, x, 0, image.getWidth() * factor, image.getHeight() * factor, null);
-                x += image.getWidth() * factor + gap;
-            }
-        } finally {
-            g.dispose();
-        }
-        Path parent = out.toAbsolutePath().getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        SpriteExporter.writePng(sheet, out);
+        // One source pixel between views.
+        ImageRow.write(ImageRow.join(images, factor, factor), out);
     }
 }

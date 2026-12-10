@@ -3,7 +3,7 @@
 # 實用性
 - [x] 可打側面光，不然圓柱從背面打光都是黑的
 - [x] 渲染統一尺度(ppu/fill mode)：Solid用公尺定義，根據設定的PPU，決定繪製出物件的大小。
-
+- [x] SpriteExporter可以輸出sprite sheet
 # 建模表現力
 - [ ] transform旋轉 比如直立橫躺圓柱
 - [ ] 斜面上往內縮再extrude(車窗之類的)
@@ -14,7 +14,7 @@
 # 遊戲引擎整合
 - [ ] suface normal
 - [ ] id map for multiple albedo texture
-
+- [ ] 幫助斜的sprite處理y sort
 
 # 進階
 - [ ] 引用模板

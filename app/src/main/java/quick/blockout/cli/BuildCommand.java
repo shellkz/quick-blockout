@@ -13,6 +13,7 @@ import quick.blockout.exporter.Framing;
 import quick.blockout.exporter.ObjExporter;
 import quick.blockout.exporter.PreviewExporter;
 import quick.blockout.exporter.SpriteExporter;
+import quick.blockout.exporter.SpriteSheetExporter;
 import quick.blockout.exporter.ViewAngle;
 import quick.blockout.json.Json;
 import quick.blockout.mesh.Mesh;
@@ -24,7 +25,8 @@ import quick.blockout.solid.Solid;
  * pixels per unit, overriding the file's {@code "size"} or {@code "ppu"}. Without
  * {@code out}, it writes next to the model file: a {@code sprites} folder for sprites,
  * {@code <model name>.obj} for obj. Sprite files are named
- * {@code <model name>_yaw045_pitch030.png}. {@code --preview} also writes a preview
+ * {@code <model name>_yaw045_pitch030.png}; with {@code --sheet}, all of them go into
+ * one sprite sheet, {@code <out>/<model name>_sheet.png}, instead. {@code --preview} also writes a preview
  * image, to the given {@code .png} file or else {@code <model name>_preview.png} next to
  * the output: front, 45 degrees and side views, enlarged to at least
  * {@value #PREVIEW_MIN_SIZE} pixels each. The file holds {@code "solid"} (the solid tree, see {@link SolidJson}) and,
@@ -42,6 +44,7 @@ public final class BuildCommand implements Command {
     public static final int PREVIEW_MIN_SIZE = 256;
     public static final String PREVIEW_FLAG = "--preview";
     public static final String PPU_FLAG = "--ppu";
+    public static final String SHEET_FLAG = "--sheet";
 
     /** Preview views, left to right: front level, 45 degrees from above, side level. */
     private static final List<ViewAngle> PREVIEW_ANGLES = List.of(
@@ -54,7 +57,7 @@ public final class BuildCommand implements Command {
 
     @Override
     public String arguments() {
-        return "<sprite|obj|gltf> <model.json> [out] [--preview [file.png]] [--ppu <n>]";
+        return "<sprite|obj|gltf> <model.json> [out] [--preview [file.png]] [--ppu <n>] [--sheet]";
     }
 
     @Override
@@ -66,12 +69,13 @@ public final class BuildCommand implements Command {
     public void run(List<String> args, PrintStream out) throws IOException {
         List<String> rest = new ArrayList<>(args);
         Path previewFile = takePreview(rest);
+        boolean sheet = rest.remove(SHEET_FLAG);
         boolean preview = previewFile != null;
         Double ppu = takePpu(rest);
         for (String arg : rest) {
             if (arg.startsWith("--")) {
                 throw new UsageException("unknown option \"" + arg + "\" (expected " + PREVIEW_FLAG
-                        + " [file.png] or " + PPU_FLAG + " <n>)");
+                        + " [file.png], " + SHEET_FLAG + " or " + PPU_FLAG + " <n>)");
             }
         }
         if (rest.size() < 2 || rest.size() > 3) {
@@ -84,6 +88,9 @@ public final class BuildCommand implements Command {
                 throw new UsageException("gltf is not available yet; use sprite or obj");
             }
             throw new UsageException("unknown format \"" + format + "\" (expected sprite or obj)");
+        }
+        if (sheet && !format.equals("sprite")) {
+            throw new UsageException(SHEET_FLAG + " is only for build sprite");
         }
         String name = stem(in.getFileName().toString());
         Path folder = in.toAbsolutePath().getParent();
@@ -112,16 +119,30 @@ public final class BuildCommand implements Command {
             SpriteExporter sprites = SpriteStyle.create(sprite.framing(), sprite.angles(), sprite.edges())
                     .withFilePrefix(name + "_");
             SpriteExporter.Canvas canvas = canvas(sprites, mesh, sprite);
-            sprites.export(mesh, target);
-            out.println("wrote " + sprite.angles().size() + " sprites, " + canvas.width() + " x "
-                    + canvas.height() + ", to " + target + " (" + mesh.triangleCount() + " triangles):");
-            for (ViewAngle angle : sprite.angles()) {
-                out.println("  " + sprites.fileName(angle));
+            String where;
+            if (sheet) {
+                Path sheetFile = target.resolve(name + "_sheet.png");
+                new SpriteSheetExporter(sprites).export(mesh, sheetFile);
+                out.println("wrote sprite sheet " + sheetFile + ": " + sprite.angles().size()
+                        + " frames of " + canvas.width() + " x " + canvas.height() + " in one row, "
+                        + "no gaps (" + mesh.triangleCount() + " triangles). Frames, left to right:");
+                for (int i = 0; i < sprite.angles().size(); i++) {
+                    out.println("  " + i + ": " + sprite.angles().get(i).fileName());
+                }
+                where = "every frame";
+            } else {
+                sprites.export(mesh, target);
+                out.println("wrote " + sprite.angles().size() + " sprites, " + canvas.width() + " x "
+                        + canvas.height() + ", to " + target + " (" + mesh.triangleCount() + " triangles):");
+                for (ViewAngle angle : sprite.angles()) {
+                    out.println("  " + sprites.fileName(angle));
+                }
+                where = "every sprite";
             }
             if (sprite.framing() instanceof Framing.PixelsPerUnit) {
                 out.printf("anchor (footprint center at the bottom of the model): pixel %s, %s "
-                        + "from the top left, the same in every sprite%n",
-                        number(canvas.anchorX()), number(canvas.anchorY()));
+                        + "from the top left, the same in %s%n",
+                        number(canvas.anchorX()), number(canvas.anchorY()), where);
             }
         }
         if (preview) {
