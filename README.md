@@ -73,8 +73,9 @@ Relative paths in the arguments are resolved from the current directory.
 4. If the exit code is not 0, read the error: it starts with the JSON path of the problem
    (for example `solid.union[2].cylinder.radius`). Fix that spot and build again.
    Exit code 1 means an invalid model file, 2 a wrong command line.
-5. Do not open the images yourself. Report the path of `<out>_preview.png` (written next to
-   the output: front, 45 degrees and side views) as a link, so the user can check the shape.
+5. Do not open the images yourself. `<out>_preview.png` is written next to the output
+   (front, 45 degrees and side views). If you have a tool that sends a file to the user,
+   send the preview with it; otherwise report its path as a link, so the user can check the shape.
    Look at it only if the user says something is wrong.
 
 ## Variants
