@@ -13,6 +13,7 @@ import quick.blockout.exporter.Framing;
 import quick.blockout.exporter.ObjExporter;
 import quick.blockout.exporter.PreviewExporter;
 import quick.blockout.exporter.SpriteExporter;
+import quick.blockout.exporter.SpritePass;
 import quick.blockout.exporter.SpriteSheetExporter;
 import quick.blockout.exporter.ViewAngle;
 import quick.blockout.json.Json;
@@ -36,7 +37,7 @@ public final class BuildCommand implements Command {
 
     private static final List<String> FILE_FIELDS = List.of("solid", "sprite");
     private static final List<String> SPRITE_FIELDS =
-            List.of("size", "ppu", "pitch", "directions", "angles", "edges");
+            List.of("size", "ppu", "pitch", "directions", "angles", "edges", "unlit", "normal");
 
     public static final int DEFAULT_SIZE = 64;
     public static final double DEFAULT_PITCH = 30;
@@ -55,6 +56,17 @@ public final class BuildCommand implements Command {
             + "one PNG per view: the views in one row, left to right in the order of the "
             + "angles (yaw 0, 45, 90, ... by default), all the same size, no gaps. In Godot, "
             + "set the Sprite2D's hframes to the number of views. build lists the frame order.");
+    static final Option UNLIT = Option.flag("--unlit",
+            "sprite only: color without lighting or shading, edge lines kept: the albedo "
+            + "for an engine that lights sprites itself (use with --normal). Same as "
+            + "\"unlit\": true in the file.");
+    static final Option NORMAL = Option.flag("--normal",
+            "sprite only: also write a normal map next to each sprite, <name>_yaw000_pitch030"
+            + "_normal.png (with --sheet: <model name>_sheet_normal.png), the same size and "
+            + "layout. Godot's convention: red right, green up, blue toward the viewer. In "
+            + "Godot, put the sprite and its normal map in one CanvasTexture. With --preview, "
+            + "the preview gets a second row with the normal maps. Same as \"normal\": true "
+            + "in the file.");
 
     /** Preview views, left to right: front level, 45 degrees from above, side level. */
     private static final List<ViewAngle> PREVIEW_ANGLES = List.of(
@@ -72,7 +84,7 @@ public final class BuildCommand implements Command {
 
     @Override
     public List<Option> options() {
-        return List.of(PREVIEW, PPU, SHEET);
+        return List.of(PREVIEW, PPU, SHEET, UNLIT, NORMAL);
     }
 
     @Override
@@ -98,8 +110,10 @@ public final class BuildCommand implements Command {
             }
             throw new UsageException("unknown format \"" + format + "\" (expected sprite or obj)");
         }
-        if (sheet && !format.equals("sprite")) {
-            throw new UsageException(SHEET.name() + " is only for build sprite");
+        for (Option spriteOnly : List.of(SHEET, UNLIT, NORMAL)) {
+            if (arguments.has(spriteOnly) && !format.equals("sprite")) {
+                throw new UsageException(spriteOnly.name() + " is only for build sprite");
+            }
         }
         String name = stem(in.getFileName().toString());
         Path folder = in.toAbsolutePath().getParent();
@@ -115,7 +129,9 @@ public final class BuildCommand implements Command {
         Fields file = new Fields(Json.parse(text), "(file)", FILE_FIELDS);
         Solid solid = SolidJson.parse(file.get("solid"), "solid");
         // Read the sprite settings before the slow build, so mistakes show up at once.
-        Sprite sprite = format.equals("sprite") || preview ? sprite(file, ppu) : null;
+        Sprite sprite = format.equals("sprite") || preview
+                ? sprite(file, ppu, arguments.has(UNLIT), arguments.has(NORMAL))
+                : null;
 
         Mesh mesh = solid.toMesh();
         if (mesh.isEmpty()) {
@@ -125,8 +141,8 @@ public final class BuildCommand implements Command {
             new ObjExporter().export(mesh, target);
             out.println("wrote " + target + " (" + mesh.triangleCount() + " triangles)");
         } else {
-            SpriteExporter sprites = SpriteStyle.create(sprite.framing(), sprite.angles(), sprite.edges())
-                    .withFilePrefix(name + "_");
+            SpriteExporter sprites = sprite.style(sprite.angles()).withFilePrefix(name + "_");
+            SpriteExporter normals = sprites.withPass(SpritePass.NORMAL);
             SpriteExporter.Canvas canvas = canvas(sprites, mesh, sprite);
             String where;
             if (sheet) {
@@ -138,6 +154,11 @@ public final class BuildCommand implements Command {
                 for (int i = 0; i < sprite.angles().size(); i++) {
                     out.println("  " + i + ": " + sprite.angles().get(i).fileName());
                 }
+                if (sprite.normal()) {
+                    Path normalFile = target.resolve(name + "_sheet" + SpritePass.NORMAL.suffix() + ".png");
+                    new SpriteSheetExporter(normals).export(mesh, normalFile);
+                    out.println("wrote normal map sheet " + normalFile + ", same size and frames");
+                }
                 where = "every frame";
             } else {
                 sprites.export(mesh, target);
@@ -145,6 +166,13 @@ public final class BuildCommand implements Command {
                         + canvas.height() + ", to " + target + " (" + mesh.triangleCount() + " triangles):");
                 for (ViewAngle angle : sprite.angles()) {
                     out.println("  " + sprites.fileName(angle));
+                }
+                if (sprite.normal()) {
+                    normals.export(mesh, target);
+                    out.println("wrote " + sprite.angles().size() + " normal maps, same size, to " + target + ":");
+                    for (ViewAngle angle : sprite.angles()) {
+                        out.println("  " + normals.fileName(angle));
+                    }
                 }
                 where = "every sprite";
             }
@@ -159,10 +187,14 @@ public final class BuildCommand implements Command {
             Path previewFile = given.isEmpty()
                     ? target.toAbsolutePath().normalize().resolveSibling(name + "_preview.png")
                     : Path.of(given);
-            SpriteExporter views = SpriteStyle.create(sprite.framing(), PREVIEW_ANGLES, sprite.edges());
+            SpriteExporter views = sprite.style(PREVIEW_ANGLES);
             canvas(views, mesh, sprite);
-            new PreviewExporter(views, PREVIEW_MIN_SIZE).export(mesh, previewFile);
-            out.println("wrote preview " + previewFile + " (left to right: front, 45 degrees, side)");
+            List<SpriteExporter> rows = sprite.normal()
+                    ? List.of(views, views.withPass(SpritePass.NORMAL))
+                    : List.of(views);
+            new PreviewExporter(rows, PREVIEW_MIN_SIZE).export(mesh, previewFile);
+            out.println("wrote preview " + previewFile + " (left to right: front, 45 degrees, side"
+                    + (sprite.normal() ? "; top row the sprites, bottom row the normal maps)" : ")"));
         }
     }
 
@@ -209,11 +241,21 @@ public final class BuildCommand implements Command {
     }
 
     private record Sprite(Framing framing, boolean ppuFromCommandLine, List<ViewAngle> angles,
-            boolean edges) {
+            boolean edges, boolean unlit, boolean normal) {
+
+        /** The project's look with these settings, at {@code angles}; lit or unlit as set. */
+        SpriteExporter style(List<ViewAngle> angles) {
+            return SpriteStyle.create(framing, angles, edges)
+                    .withPass(unlit ? SpritePass.UNLIT : SpritePass.LIT);
+        }
     }
 
-    /** @param ppu {@code --ppu} from the command line, or null */
-    private static Sprite sprite(Fields file, Double ppu) {
+    /**
+     * @param ppu    {@code --ppu} from the command line, or null
+     * @param unlit  {@code --unlit} given; turns it on even if the file says false
+     * @param normal {@code --normal} given; likewise
+     */
+    private static Sprite sprite(Fields file, Double ppu, boolean unlit, boolean normal) {
         Fields f = new Fields(file.has("sprite") ? file.get("sprite") : Map.of(), "sprite",
                 SPRITE_FIELDS);
         if (f.has("size") && f.has("ppu")) {
@@ -267,6 +309,7 @@ public final class BuildCommand implements Command {
             // From SpriteStyle.around or ViewAngle: bad directions or pitch.
             throw new InputException(f.path(), e.getMessage());
         }
-        return new Sprite(framing, ppu != null, angles, edges);
+        return new Sprite(framing, ppu != null, angles, edges,
+                unlit || f.bool("unlit", false), normal || f.bool("normal", false));
     }
 }

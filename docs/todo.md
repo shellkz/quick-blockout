@@ -12,19 +12,19 @@
 - [x] group：有transform，可容納一群結點，可以一起平移旋轉縮放
 
 - [x] mirror：	mirror(node, axis) = union(node, group(node) with minus scale)
-- [ ] intersect：
-	union(substract(carbody, windowcut), intersect(carbody, windowcut))
-
-# 遊戲引擎整合
-- [ ] DataSpriteExpoter
-    - suface normal(先固定用Godot期望的法向量座標系)
-	- albedo with no lighting(只保留edge其他先不做)
-
-- [ ] id map for multiple albedo texture
-- [ ] 幫助斜的sprite處理y sort
 
 # 開發自動化
 - [x] 自動更新skilil.md和explain：讓commaand持有屬性和flag的描述
+
+
+# 遊戲引擎整合
+- [x] DataSpriteExpoter
+    - suface normal(先固定用Godot期望的法向量座標系)
+	- albedo with no lighting(只保留edge其他先不做)
+
+
+
+- [ ] percedure generator for floor/wall/pipe(seamless)(modular)
 
 
 
@@ -53,6 +53,12 @@
 # 不影響整體的小瑕疵
 - [ ] 內部色塊邊緣模糊
 
+# 沒急迫性
+- [ ] intersect：
+	union(substract(carbody, windowcut), intersect(carbody, windowcut))
+- [ ] id map for multiple albedo texture
+
+- [ ] 幫助斜的sprite處理y sort
 
 # 要討論	
 - [ ] 用現成的渲染工具(或遊戲引擎)

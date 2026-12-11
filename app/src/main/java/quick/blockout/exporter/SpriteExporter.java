@@ -47,6 +47,9 @@ import quick.blockout.mesh.Mesh;
  * tints, where neighboring samples are not on the same surface: at creases sharper than
  * {@value #CREASE_DEGREES} degrees, at steps between parallel faces (such as legs set in
  * from a seat edge), and, if {@link EdgeOutline} asks for it, around the silhouette.
+ *
+ * <p>{@link #withPass} renders the same views as unlit color or as a normal map
+ * instead (see {@link SpritePass}), for engines that light sprites themselves.
  */
 public final class SpriteExporter implements Exporter {
 
@@ -80,6 +83,8 @@ public final class SpriteExporter implements Exporter {
     private final AmbientCube ambient;
     /** Put before each file name, such as {@code "bus_"} for {@code bus_yaw045_pitch030.png}. */
     private final String filePrefix;
+    /** What each pixel holds: lit color (the default), unlit color or the normal. */
+    private final SpritePass pass;
 
     /**
      * Axis gradients, depth shading, edges and the alpha cutoff start off; turn them on
@@ -98,11 +103,12 @@ public final class SpriteExporter implements Exporter {
      * {@code framing}: fit to a fixed size, or a fixed number of pixels per unit.
      */
     public SpriteExporter(Framing framing, List<ViewAngle> angles) {
-        this(framing, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES, 0, AmbientCube.DEFAULT, "");
+        this(framing, angles, new EnumMap<>(GradientAxis.class), NO_TINT, NO_EDGES, 0, AmbientCube.DEFAULT, "", SpritePass.LIT);
     }
 
     private SpriteExporter(Framing framing, List<ViewAngle> angles, Map<GradientAxis, Tint> axisGradients,
-            Tint depthShading, Edges edges, double alphaCutoff, AmbientCube ambient, String filePrefix) {
+            Tint depthShading, Edges edges, double alphaCutoff, AmbientCube ambient, String filePrefix,
+            SpritePass pass) {
         if (angles.isEmpty()) {
             throw new IllegalArgumentException("at least one angle is needed");
         }
@@ -115,6 +121,7 @@ public final class SpriteExporter implements Exporter {
         this.alphaCutoff = alphaCutoff;
         this.ambient = Objects.requireNonNull(ambient, "ambient");
         this.filePrefix = Objects.requireNonNull(filePrefix, "filePrefix");
+        this.pass = Objects.requireNonNull(pass, "pass");
     }
 
     /**
@@ -123,7 +130,7 @@ public final class SpriteExporter implements Exporter {
      * {@link AmbientCube#uniform} gives the same light from every side.
      */
     public SpriteExporter withAmbient(AmbientCube ambient) {
-        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient, filePrefix);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient, filePrefix, pass);
     }
 
     /**
@@ -133,12 +140,24 @@ public final class SpriteExporter implements Exporter {
      * default is no prefix.
      */
     public SpriteExporter withFilePrefix(String prefix) {
-        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient, prefix);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient, prefix, pass);
+    }
+
+    /**
+     * Returns a copy that renders {@code pass}: lit color (the default), unlit color, or
+     * the normal map. Everything else, the framing and angles included, stays the same,
+     * so the images of all passes line up. {@link SpritePass#UNLIT} skips lighting and
+     * tints but keeps edge lines; {@link SpritePass#NORMAL} uses neither. File names get
+     * the pass's {@link SpritePass#suffix()}.
+     */
+    public SpriteExporter withPass(SpritePass pass) {
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient,
+                filePrefix, pass);
     }
 
     /** The file name, without folder, that {@link #export} writes for {@code angle}. */
     public String fileName(ViewAngle angle) {
-        return filePrefix + angle.fileName() + ".png";
+        return filePrefix + angle.fileName() + pass.suffix() + ".png";
     }
 
 
@@ -161,7 +180,7 @@ public final class SpriteExporter implements Exporter {
         Map<GradientAxis, Tint> gradients = new EnumMap<>(GradientAxis.class);
         gradients.putAll(axisGradients);
         gradients.put(axis, Tint.of(color, strength, contrast));
-        return new SpriteExporter(framing, angles, gradients, depthShading, edges, alphaCutoff, ambient, filePrefix);
+        return new SpriteExporter(framing, angles, gradients, depthShading, edges, alphaCutoff, ambient, filePrefix, pass);
     }
 
     /** {@link #withDepthShading(Color, double, double)} with contrast 1. */
@@ -185,7 +204,7 @@ public final class SpriteExporter implements Exporter {
      */
     public SpriteExporter withDepthShading(Color color, double strength, double contrast) {
         return new SpriteExporter(framing, angles, axisGradients, Tint.of(color, strength, contrast),
-                edges, alphaCutoff, ambient, filePrefix);
+                edges, alphaCutoff, ambient, filePrefix, pass);
     }
 
     /** {@link #withEdges(Color, int, double, EdgeOutline)} at full strength, without a silhouette line. */
@@ -221,7 +240,7 @@ public final class SpriteExporter implements Exporter {
         Edges newEdges = new Edges(
                 new double[] {color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0},
                 thickness, strength, Objects.requireNonNull(outline, "outline"));
-        return new SpriteExporter(framing, angles, axisGradients, depthShading, newEdges, alphaCutoff, ambient, filePrefix);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, newEdges, alphaCutoff, ambient, filePrefix, pass);
     }
 
     /**
@@ -236,7 +255,7 @@ public final class SpriteExporter implements Exporter {
         if (!(cutoff >= 0 && cutoff <= 1)) {
             throw new IllegalArgumentException("cutoff must be between 0 and 1: " + cutoff);
         }
-        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, cutoff, ambient, filePrefix);
+        return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, cutoff, ambient, filePrefix, pass);
     }
 
     /** Writes one PNG per angle into the directory {@code out}, named by {@link #fileName}. */
@@ -385,7 +404,7 @@ public final class SpriteExporter implements Exporter {
                     camera.right(normals[i], normals[i + 1], normals[i + 2]),
                     camera.up(normals[i], normals[i + 1], normals[i + 2]),
                     camera.back(normals[i], normals[i + 1], normals[i + 2]));
-            light[v] = ambientLight + DIFFUSE * lambert;
+            light[v] = pass == SpritePass.LIT ? ambientLight + DIFFUSE * lambert : 1;
         }
 
         // Per sample: nearest depth, its lit color (r, g, b), world position and normal.
@@ -443,7 +462,7 @@ public final class SpriteExporter implements Exporter {
         boolean[] edgeMask = edges.thickness() > 0
                 ? findEdges(zBuffer, world, normal, sw, sh, frame.sampleWidth())
                 : null;
-        return downsample(zBuffer, lit, world, edgeMask, frame, bounds);
+        return downsample(zBuffer, lit, world, normal, edgeMask, frame, bounds, camera);
     }
 
     /**
@@ -575,8 +594,9 @@ public final class SpriteExporter implements Exporter {
      *
      * @param edgeMask samples painted in the edge color, or {@code null} for no edges
      */
-    private BufferedImage downsample(double[] zBuffer, double[] lit, double[] world,
-            boolean[] edgeMask, Frame frame, Bounds bounds) {
+    private BufferedImage downsample(double[] zBuffer, double[] lit, double[] world, double[] normal,
+            boolean[] edgeMask, Frame frame, Bounds bounds, Camera camera) {
+        boolean normals = pass == SpritePass.NORMAL;
         int width = frame.width();
         int height = frame.height();
         int sw = width * SUPERSAMPLE;
@@ -591,7 +611,19 @@ public final class SpriteExporter implements Exporter {
                         int index = (y * SUPERSAMPLE + dy) * sw + (x * SUPERSAMPLE + dx);
                         boolean onModel = zBuffer[index] != Double.NEGATIVE_INFINITY;
                         boolean onEdge = edgeMask != null && edgeMask[index];
-                        if (onModel) {
+                        if (normals) {
+                            // Same coverage as the color passes, so the images line up;
+                            // the outer half of a CENTERED outline faces the camera.
+                            if (onModel) {
+                                cameraNormal(index, normal, camera, color);
+                            } else if (onEdge) {
+                                color[0] = 0;
+                                color[1] = 0;
+                                color[2] = 1;
+                            } else {
+                                continue;
+                            }
+                        } else if (onModel) {
                             shade(index, zBuffer, lit, world, bounds, color);
                             if (onEdge) {
                                 double s = edges.strength();
@@ -623,6 +655,9 @@ public final class SpriteExporter implements Exporter {
                 } else {
                     continue;
                 }
+                if (normals) {
+                    encodeNormal(sum, covered);
+                }
                 int r = channel(sum[0] / covered);
                 int g = channel(sum[1] / covered);
                 int b = channel(sum[2] / covered);
@@ -632,10 +667,36 @@ public final class SpriteExporter implements Exporter {
         return image;
     }
 
+    /** The unit normal of one covered sample in camera space (right, up, back), written into {@code out}. */
+    private static void cameraNormal(int index, double[] normal, Camera camera, double[] out) {
+        double[] n = unit(normal, index);
+        out[0] = camera.right(n[0], n[1], n[2]);
+        out[1] = camera.up(n[0], n[1], n[2]);
+        out[2] = camera.back(n[0], n[1], n[2]);
+    }
+
+    /**
+     * Turns the sum of {@code covered} camera-space unit normals into the sum
+     * {@link #downsample} divides by {@code covered}: the average direction is made unit
+     * length again, then mapped from -1..1 to 0..1.
+     */
+    private static void encodeNormal(double[] sum, int covered) {
+        double length = Math.sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+        double[] n = length > 0
+                ? new double[] {sum[0] / length, sum[1] / length, sum[2] / length}
+                : new double[] {0, 0, 1};
+        for (int ch = 0; ch < 3; ch++) {
+            sum[ch] = (n[ch] * 0.5 + 0.5) * covered;
+        }
+    }
+
     /** Final color of one covered sample, written into {@code out}. */
     private void shade(int index, double[] zBuffer, double[] lit, double[] world,
             Bounds bounds, double[] out) {
         System.arraycopy(lit, index * 3, out, 0, 3);
+        if (pass == SpritePass.UNLIT) {
+            return;
+        }
         for (Map.Entry<GradientAxis, Tint> entry : axisGradients.entrySet()) {
             double amount = bounds.along(entry.getKey(),
                     world[index * 3], world[index * 3 + 1], world[index * 3 + 2]);

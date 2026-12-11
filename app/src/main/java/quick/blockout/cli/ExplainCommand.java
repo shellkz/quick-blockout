@@ -121,7 +121,12 @@ public final class ExplainCommand implements Command {
               "directions": 8     views evenly around the model, from the front (8 = every 45 degrees)
               "angles": [[yaw, pitch], ...]   exact views instead of pitch / directions
               "edges": true       dark lines at creases and steps; false suits round models
+              "unlit": false      true: colors without lighting, edge lines kept (as --unlit)
+              "normal": false     true: also write normal maps (as --normal)
             Files are named like <model name>_yaw045_pitch030.png.
+            For an engine that lights sprites itself (Godot 2D lights), use "unlit" and
+            "normal" together: the unlit sprite is the diffuse texture, the
+            <model name>_yaw045_pitch030_normal.png next to it the normal map.
             With "size", each model is fit to the image, so the scale differs between
             models. Sizes: 64 for props, 128-256 for vehicles and buildings.
             With "ppu", every model has the same scale, so small things come out small

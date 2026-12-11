@@ -9,7 +9,8 @@ import quick.blockout.mesh.Mesh;
  * right in the order of the views' angles, at their own size and with no gap between
  * them. Every frame has the same size, so frame {@code i} starts at
  * {@code x = i * frameWidth}; in Godot, set the Sprite2D's {@code hframes} to the
- * number of angles and pick a view with {@code frame}.
+ * number of angles and pick a view with {@code frame}. A sheet of another
+ * {@link SpritePass} of the same exporter, such as the normal map, has the same layout.
  */
 public final class SpriteSheetExporter implements Exporter {
 

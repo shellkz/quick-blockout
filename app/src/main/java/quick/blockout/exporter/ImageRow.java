@@ -43,10 +43,40 @@ final class ImageRow {
 
     /** Writes {@code image} as a PNG, creating the file's folder if needed. */
     static void write(BufferedImage image, Path file) throws IOException {
+        SpriteExporter.writePng(image, prepare(file));
+    }
+
+    /** One image with {@code images} from top to bottom, left-aligned, {@code gap} pixels apart. */
+    static BufferedImage stack(List<BufferedImage> images, int gap) {
+        if (images.size() == 1) {
+            return images.get(0);
+        }
+        int width = 0;
+        int height = -gap;
+        for (BufferedImage image : images) {
+            width = Math.max(width, image.getWidth());
+            height += image.getHeight() + gap;
+        }
+        BufferedImage column = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = column.createGraphics();
+        try {
+            int y = 0;
+            for (BufferedImage image : images) {
+                g.drawImage(image, 0, y, null);
+                y += image.getHeight() + gap;
+            }
+        } finally {
+            g.dispose();
+        }
+        return column;
+    }
+
+    /** Creates the folder of {@code file} if needed and returns the file. */
+    private static Path prepare(Path file) throws IOException {
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        SpriteExporter.writePng(image, file);
+        return file;
     }
 }
