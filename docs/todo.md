@@ -16,9 +16,10 @@
 	union(substract(carbody, windowcut), intersect(carbody, windowcut))
 
 # 遊戲引擎整合
-- [ ] suface normal
+- [ ] DataSpriteExpoter
+    - suface normal(先固定用Godot期望的法向量座標系)
+	- albedo with no lighting(只保留edge其他先不做)
 
-		surface normal 
 - [ ] id map for multiple albedo texture
 - [ ] 幫助斜的sprite處理y sort
 
