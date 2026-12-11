@@ -11,12 +11,14 @@
 - [x] from / to：用半徑+起點+終點，定義圓柱和box，簡化複雜的旋轉處理（斜撐的梯子、柱子、管線）
 - [x] group：有transform，可容納一群結點，可以一起平移旋轉縮放
 
-- [ ] mirror：對稱物件只寫一個，修改時mirro會讓兩側自動一致
+- [x] mirror：	mirror(node, axis) = union(node, group(node) with minus scale)
 - [ ] intersect：
 	union(substract(carbody, windowcut), intersect(carbody, windowcut))
 
 # 遊戲引擎整合
 - [ ] suface normal
+
+		surface normal 
 - [ ] id map for multiple albedo texture
 - [ ] 幫助斜的sprite處理y sort
 

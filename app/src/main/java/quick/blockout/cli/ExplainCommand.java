@@ -48,6 +48,7 @@ public final class ExplainCommand implements Command {
               {"subtract": [node, cutter, ...]}    the first node minus all the others
               {"paint":    {"body": node, "region": node, "color": "#rrggbb"}}
               {"group":    {"nodes": [node, ...], "at": [x, y, z], "rotate": [x, y, z]}}
+              {"mirror":   {"axes": ["x"], "nodes": [node, ...]}}
             Every shape also takes
               "at": [x, y, z]       center position, default [0, 0, 0]
               "rotate": [x, y, z]   degrees, default [0, 0, 0]; see ROTATE
@@ -77,6 +78,14 @@ public final class ExplainCommand implements Command {
               inside, a subtract or another group too. Use it to place a finished
               piece at an angle: a chair turned toward a table, a door left ajar (put
               the hinge at the group's origin).
+            mirror
+              The nodes plus a mirrored copy across each axis. "x" copies across the
+              plane x = 0 (left <-> right, the usual one), "z" front <-> back; ["x", "z"]
+              makes four copies (one wheel -> four). The plane goes through the origin
+              of the space the mirror is in: the model's, or the enclosing group's.
+              Write only one side (e.g. x > 0) and mirror it: both sides stay the same
+              when you edit. A part that crosses the plane is just joined with its
+              mirror image, so leave centered parts (the body) outside the mirror.
             sphere
               Default 12 x 6. Giving only "segments" sets rings to segments / 2.
               Its bottom is a point: a ball on the ground has its center at y = radius.

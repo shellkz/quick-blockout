@@ -7,6 +7,7 @@ import eu.mihosoft.jcsg.Vertex;
 import eu.mihosoft.vvecmath.Vector3d;
 import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import quick.blockout.mesh.Mesh;
 
@@ -43,6 +44,9 @@ final class Csg {
             for (double[] corner : face) {
                 corners.add(transform.apply(corner));
             }
+            if (transform.flipsWinding()) {
+                Collections.reverse(corners);
+            }
             // Scaling can change a face's direction, so take the normal after the transform.
             double[] n = newellNormal(corners);
             if (n == null) {
@@ -73,6 +77,9 @@ final class Csg {
             List<double[]> corners = new ArrayList<>(polygon.vertices.size());
             for (Vertex v : polygon.vertices) {
                 corners.add(transform.apply(new double[] {v.pos.getX(), v.pos.getY(), v.pos.getZ()}));
+            }
+            if (transform.flipsWinding()) {
+                Collections.reverse(corners);
             }
             double[] n = newellNormal(corners);
             if (n == null) {

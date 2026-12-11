@@ -4,8 +4,9 @@ package quick.blockout.solid;
  * Scale, then rotate, then translate. The rotation is given in degrees about the world
  * axes, applied X first, then Y, then Z: {@code p' = Rz * Ry * Rx * (scale * p) + t}.
  * Positive angles turn counter-clockwise seen from the positive end of the axis (the
- * right-hand rule). Scale factors must be positive (a negative one would turn the mesh
- * inside out); a rotation keeps faces' winding, so it is always safe.
+ * right-hand rule). A negative scale factor mirrors; an odd number of them turns
+ * faces inside out, which {@link #flipsWinding()} reports so the corners can be
+ * reversed. Scale factors must not be 0.
  *
  * <p>Package-private: a shape's placement is changed only through its own operations
  * ({@link Primitive#translate}, {@link Primitive#setPosition},
@@ -24,8 +25,8 @@ record Transform(double tx, double ty, double tz, double rx, double ry, double r
             }
         }
         for (double v : new double[] {sx, sy, sz}) {
-            if (!(v > 0) || !Double.isFinite(v)) {
-                throw new IllegalArgumentException("scale must be positive and finite");
+            if (v == 0 || !Double.isFinite(v)) {
+                throw new IllegalArgumentException("scale must be non-zero and finite");
             }
         }
     }
@@ -43,6 +44,20 @@ record Transform(double tx, double ty, double tz, double rx, double ry, double r
     /** This transform with its rotation replaced by (x, y, z) degrees. */
     Transform withRotation(double x, double y, double z) {
         return new Transform(tx, ty, tz, x, y, z, sx, sy, sz);
+    }
+
+    /** A mirror across the plane through the origin square to {@code axis} (0 x, 1 y, 2 z). */
+    static Transform mirror(int axis) {
+        return new Transform(0, 0, 0, 0, 0, 0, axis == 0 ? -1 : 1, axis == 1 ? -1 : 1,
+                axis == 2 ? -1 : 1);
+    }
+
+    /**
+     * Whether this transform mirrors, so a face's corners, counter-clockwise from
+     * outside before, run clockwise after and must be reversed.
+     */
+    boolean flipsWinding() {
+        return sx * sy * sz < 0;
     }
 
     /** The point {@code p} {x, y, z} moved by this transform, as a new array. */
