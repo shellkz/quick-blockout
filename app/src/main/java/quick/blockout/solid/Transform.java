@@ -9,8 +9,8 @@ package quick.blockout.solid;
  *
  * <p>Package-private: a shape's placement is changed only through its own operations
  * ({@link Primitive#translate}, {@link Primitive#setPosition},
- * {@link Primitive#setRotation}), so this representation can change without affecting
- * outside code.
+ * {@link Primitive#setRotation} and the same on {@link Group}), so this representation
+ * can change without affecting outside code.
  */
 record Transform(double tx, double ty, double tz, double rx, double ry, double rz,
         double sx, double sy, double sz) {

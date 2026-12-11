@@ -61,6 +61,34 @@ final class Csg {
     }
 
     /**
+     * {@code csg} moved by {@code transform}. Colors are kept (the property storage is
+     * shared, which is safe: it is never changed after a polygon is made).
+     */
+    static CSG transformed(CSG csg, Transform transform) {
+        if (transform.equals(Transform.IDENTITY)) {
+            return csg;
+        }
+        List<Polygon> polygons = new ArrayList<>();
+        for (Polygon polygon : csg.getPolygons()) {
+            List<double[]> corners = new ArrayList<>(polygon.vertices.size());
+            for (Vertex v : polygon.vertices) {
+                corners.add(transform.apply(new double[] {v.pos.getX(), v.pos.getY(), v.pos.getZ()}));
+            }
+            double[] n = newellNormal(corners);
+            if (n == null) {
+                continue;
+            }
+            Vector3d normal = Vector3d.xyz(n[0], n[1], n[2]);
+            List<Vertex> vertices = new ArrayList<>(corners.size());
+            for (double[] c : corners) {
+                vertices.add(new Vertex(Vector3d.xyz(c[0], c[1], c[2]), normal));
+            }
+            polygons.add(new Polygon(vertices, polygon.getStorage()));
+        }
+        return CSG.fromPolygons(polygons);
+    }
+
+    /**
      * {@code csg} with every polygon in {@code color}. The polygons are rebuilt with
      * their own property storage: split pieces of one face share theirs, and those
      * pieces may also sit in other solids.

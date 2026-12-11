@@ -6,7 +6,8 @@ import quick.blockout.mesh.Mesh;
 
 /**
  * A node in the solid tree: a shape ({@link Primitive}) or a boolean operation on two
- * nodes ({@link Union}, {@link Subtract}, {@link Paint}).
+ * nodes ({@link Union}, {@link Subtract}, {@link Paint}), or a {@link Group} that places
+ * other nodes.
  *
  * <p>Nodes are scene objects: setters such as {@link Primitive#translate} change the
  * node itself, so a node changed after it was put into a tree changes that tree too.
@@ -17,7 +18,7 @@ import quick.blockout.mesh.Mesh;
  * {@link Csg}) stays inside: {@link #toCsg()} is package-private, which is also why
  * this is an abstract class rather than an interface, whose methods are always public.
  */
-public abstract sealed class Solid permits Primitive, Union, Subtract, Paint {
+public abstract sealed class Solid permits Primitive, Union, Subtract, Paint, Group {
 
     Solid() {
     }

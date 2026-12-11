@@ -33,6 +33,7 @@ public final class ExplainCommand implements Command {
             - Every shape is centered on its own origin; "at" moves its center. To stand
               a shape on the ground, set its center y to half its height.
             - "rotate" turns a shape about its own center; "at" stays its center.
+            - Coordinates are in the model's space, except inside a group (see group).
 
             FILE
               { "solid": <node>, "sprite": { ...settings... } }
@@ -46,6 +47,7 @@ public final class ExplainCommand implements Command {
               {"union":    [node, node, ...]}      all of them joined
               {"subtract": [node, cutter, ...]}    the first node minus all the others
               {"paint":    {"body": node, "region": node, "color": "#rrggbb"}}
+              {"group":    {"nodes": [node, ...], "at": [x, y, z], "rotate": [x, y, z]}}
             Every shape also takes
               "at": [x, y, z]       center position, default [0, 0, 0]
               "rotate": [x, y, z]   degrees, default [0, 0, 0]; see ROTATE
@@ -67,6 +69,14 @@ public final class ExplainCommand implements Command {
               (or any node) that covers the patch and pokes out past the surface, like
               a cutter. Where the region sticks out of the body, nothing is added.
               Nest paints for several colors: the outer one paints over the inner.
+            group
+              Moves and turns its nodes as one piece (they are joined, like union).
+              Inside a group, positions are relative to the group's origin: build the
+              piece around [0, 0, 0], then "at" puts that origin in the model and
+              "rotate" turns the piece about it (same rules as ROTATE). Any node can go
+              inside, a subtract or another group too. Use it to place a finished
+              piece at an angle: a chair turned toward a table, a door left ajar (put
+              the hinge at the group's origin).
             sphere
               Default 12 x 6. Giving only "segments" sets rings to segments / 2.
               Its bottom is a point: a ball on the ground has its center at y = radius.

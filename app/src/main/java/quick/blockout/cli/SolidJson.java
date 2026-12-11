@@ -1,5 +1,6 @@
 package quick.blockout.cli;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -7,6 +8,7 @@ import java.util.function.Supplier;
 import quick.blockout.solid.Box;
 import quick.blockout.solid.Cylinder;
 import quick.blockout.solid.Frustum;
+import quick.blockout.solid.Group;
 import quick.blockout.solid.Primitive;
 import quick.blockout.solid.Solid;
 import quick.blockout.solid.Sphere;
@@ -19,6 +21,7 @@ import quick.blockout.solid.Sphere;
  * {"box": {...}}  {"cylinder": {...}}  {"frustum": {...}}  {"sphere": {...}}
  * {"union": [node, ...]}  {"subtract": [node, cutter, ...]}
  * {"paint": {"body": node, "region": node, "color": ...}}
+ * {"group": {"nodes": [node, ...], "at": ..., "rotate": ...}}
  * </pre>
  *
  * Shapes also take "at" (center), "rotate" (degrees about X, Y, Z) and "color"; a box or
@@ -30,13 +33,14 @@ public final class SolidJson {
     public static final int DEFAULT_CYLINDER_SEGMENTS = 12;
 
     private static final List<String> TYPES =
-            List.of("box", "cylinder", "frustum", "sphere", "union", "subtract", "paint");
+            List.of("box", "cylinder", "frustum", "sphere", "union", "subtract", "paint", "group");
 
     private static final List<String> BOX = List.of("size", "from", "to", "at", "rotate", "color");
     private static final List<String> CYLINDER = List.of("radius", "bottomRadius", "topRadius",
             "height", "segments", "from", "to", "at", "rotate", "color");
     private static final List<String> FRUSTUM = List.of("bottom", "top", "height", "topOffset",
             "at", "rotate", "color");
+    private static final List<String> GROUP = List.of("nodes", "at", "rotate");
     private static final List<String> PAINT = List.of("body", "region", "color");
     private static final List<String> SPHERE = List.of("radius", "segments", "rings", "at", "rotate",
             "color");
@@ -58,6 +62,7 @@ public final class SolidJson {
             case "union" -> union(body, bodyPath);
             case "subtract" -> subtract(body, bodyPath);
             case "paint" -> paint(new Fields(body, bodyPath, PAINT));
+            case "group" -> group(new Fields(body, bodyPath, GROUP));
             case "box" -> box(new Fields(body, bodyPath, BOX));
             case "cylinder" -> cylinder(new Fields(body, bodyPath, CYLINDER));
             case "frustum" -> frustum(new Fields(body, bodyPath, FRUSTUM));
@@ -91,6 +96,22 @@ public final class SolidJson {
             result = result.subtract(parse(children.get(i), path + "[" + i + "]"));
         }
         return result;
+    }
+
+    /** The nodes joined, then turned by "rotate" about the group's origin and moved to "at". */
+    private static Solid group(Fields f) {
+        List<Object> nodes = Fields.array(f.get("nodes"), f.path("nodes"));
+        if (nodes.isEmpty()) {
+            throw new InputException(f.path("nodes"), "a group needs at least one node");
+        }
+        double[] at = f.numbers("at", 0, 0, 0);
+        double[] rotate = f.numbers("rotate", 0, 0, 0);
+        List<Solid> children = new ArrayList<>(nodes.size());
+        for (int i = 0; i < nodes.size(); i++) {
+            children.add(parse(nodes.get(i), f.path("nodes") + "[" + i + "]"));
+        }
+        return new Group(children).setRotation(rotate[0], rotate[1], rotate[2])
+                .setPosition(at[0], at[1], at[2]);
     }
 
     /** The body with the part inside the region recolored. */
