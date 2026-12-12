@@ -181,6 +181,26 @@ public final class BuildCommand implements Command {
                         + "from the top left, the same in %s%n",
                         number(canvas.anchorX()), number(canvas.anchorY()), where);
             }
+
+            List<SpriteMetadata.Frame> frames = new ArrayList<>();
+            for (int i = 0; i < sprite.angles().size(); i++) {
+                ViewAngle angle = sprite.angles().get(i);
+                frames.add(new SpriteMetadata.Frame(angle,
+                        sheet ? null : sprites.fileName(angle),
+                        sheet || !sprite.normal() ? null : normals.fileName(angle),
+                        sheet ? i * canvas.width() : 0,
+                        sprites.floorAnchor(mesh, angle)));
+            }
+            printFloorAnchor(frames, canvas, out);
+            Path metaFile = target.resolve(SpriteMetadata.fileName(name));
+            Files.createDirectories(target);
+            Files.writeString(metaFile, SpriteMetadata.json(name, sheet,
+                    sprite.framing() instanceof Framing.PixelsPerUnit p ? p.ppu() : null,
+                    sheet ? name + "_sheet.png" : null,
+                    sheet && sprite.normal() ? name + "_sheet" + SpritePass.NORMAL.suffix() + ".png" : null,
+                    sprite.unlit(), canvas.width(), canvas.height(),
+                    new double[] {canvas.anchorX(), canvas.anchorY()}, frames), StandardCharsets.UTF_8);
+            out.println("wrote metadata " + metaFile + " (files, frame size and order, anchor, floor point)");
         }
         if (preview) {
             String given = arguments.value(PREVIEW);
@@ -196,6 +216,41 @@ public final class BuildCommand implements Command {
             out.println("wrote preview " + previewFile + " (left to right: front, 45 degrees, side"
                     + (sprite.normal() ? "; top row the sprites, bottom row the normal maps)" : ")"));
         }
+    }
+
+    /**
+     * Tells the user the floor point when it is not the anchor, as for a mirror hung on a
+     * wall: one line if it is the same in every frame, else one per frame.
+     */
+    private static void printFloorAnchor(List<SpriteMetadata.Frame> frames, SpriteExporter.Canvas canvas,
+            PrintStream out) {
+        boolean offAnchor = false;
+        boolean shared = true;
+        double[] first = frames.get(0).floorAnchor();
+        for (SpriteMetadata.Frame frame : frames) {
+            double[] p = frame.floorAnchor();
+            offAnchor |= Math.abs(p[0] - canvas.anchorX()) > 0.5 || Math.abs(p[1] - canvas.anchorY()) > 0.5;
+            shared &= Math.abs(p[0] - first[0]) < 0.01 && Math.abs(p[1] - first[1]) < 0.01;
+        }
+        if (!offAnchor) {
+            return;
+        }
+        String why = "the model does not touch the ground; to place it by its floor position, use this as the pivot";
+        if (shared) {
+            out.printf("floor point (under the footprint center, at height 0): pixel %s, %s from the top left, "
+                    + "the same in every frame (%s)%n", rounded(first[0]), rounded(first[1]), why);
+        } else {
+            out.println("floor point (under the footprint center, at height 0), per frame (" + why + "):");
+            for (SpriteMetadata.Frame frame : frames) {
+                out.println("  " + frame.angle().fileName() + ": pixel " + rounded(frame.floorAnchor()[0])
+                        + ", " + rounded(frame.floorAnchor()[1]));
+            }
+        }
+    }
+
+    /** To 1/10 pixel, for printing. */
+    private static String rounded(double value) {
+        return number(Math.round(value * 10) / 10.0);
     }
 
     /** The value of {@code --ppu}, checked; null if it is not given. */

@@ -25,7 +25,9 @@
 
 
 - [ ] percedure generator for floor/wall/pipe(seamless)(modular)
-
+- [ ] id map：multiple albedo texture
+- [ ] position + normal：that can wrap texture base on surface
+- [ ] 到像素遮罩：處理物件放在容器的遮擋問題。CLI 切前後兩層、depth pass + 3D quad
 
 
 # 進階
@@ -56,7 +58,7 @@
 # 沒急迫性
 - [ ] intersect：
 	union(substract(carbody, windowcut), intersect(carbody, windowcut))
-- [ ] id map for multiple albedo texture
+
 
 - [ ] 幫助斜的sprite處理y sort
 

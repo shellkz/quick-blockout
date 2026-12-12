@@ -294,6 +294,27 @@ public final class SpriteExporter implements Exporter {
                 frame.originX() / SUPERSAMPLE, frame.originY() / SUPERSAMPLE);
     }
 
+    /**
+     * Where the floor point under the model, the center of its footprint at height 0,
+     * lands in the view from {@code angle}, in pixels from the top left corner (same
+     * units as {@link Canvas#anchorX()}). For a model standing on the ground it is the
+     * anchor; for one hanging higher, such as a mirror, it lies below it, possibly
+     * outside the image. Use it as the pivot to place every sprite by its floor position.
+     */
+    public double[] floorAnchor(Mesh mesh, ViewAngle angle) {
+        Bounds bounds = Bounds.of(mesh.positions());
+        Frame frame = frame(mesh, bounds);
+        Camera camera = Camera.orbit(angle);
+        double[] pivot = frame.pivot();
+        double x = bounds.cx() - pivot[0];
+        double y = 0 - pivot[1];
+        double z = bounds.cz() - pivot[2];
+        return new double[] {
+            (frame.originX() + camera.right(x, y, z) * frame.scale()) / SUPERSAMPLE,
+            (frame.originY() - camera.up(x, y, z) * frame.scale()) / SUPERSAMPLE
+        };
+    }
+
     /** Size of the sprites in pixels, and their anchor point (see {@link #canvas}). */
     public record Canvas(int width, int height, double anchorX, double anchorY) {
     }

@@ -135,6 +135,13 @@ public final class ExplainCommand implements Command {
             the anchor pixel, the center of the model's footprint at its bottom; it is
             the same in every view, so use it as the sprite's pivot in the game engine.
             Do not give both "size" and "ppu".
+            build sprite also writes <model name>_meta.json next to the images, for
+            engine import scripts: the image files, frame size and order (with --sheet,
+            each frame's x in the sheet and "hframes"), the anchor, and the floor
+            point: the spot on the ground under the footprint center. For a model that
+            hangs above the ground (a mirror, a shelf) the floor point lies below the
+            anchor; build prints it then, as the pivot to place the sprite by its floor
+            position.
 
             TIPS
             - Blockout means a few big shapes, not detail. Keep sizes roughly real, and
