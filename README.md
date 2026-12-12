@@ -1,6 +1,6 @@
 # Quick Blockout
 
-<img src="docs/images/demo.png" alt="demo">
+<video src="docs/images/demo_scene.mp4" controls muted autoplay loop width="100%"></video>
 
 1. 用json描述檔，以基本形狀（Box、Cylinder、Frustum、Sphere…），透過 union / subtract / paint / group / mirror 組合出3D模型。
 
@@ -9,10 +9,10 @@
 3. 包裝成`cli`，適用於結合`llm`快速產生簡單多媒體素材。比如：遊戲的placeholder/blockout、影片示意圖。
 
 <p>
-  <img src="docs/images/chair.png" width="192" alt="chair">
-  <img src="docs/images/car.png" width="192" alt="car">
-  <img src="docs/images/dumpster.png" width="192" alt="dumpster">
-  <img src="docs/images/bus.png" width="192" alt="bus">
+  <img src="docs/images/crt_monitor_preview.png" width="384" alt="crt monitor">
+  <img src="docs/images/old_desk_preview.png" width="384" alt="old desk">
+  <img src="docs/images/air_conditioner_preview.png" width="384" alt="air conditioner">
+  <img src="docs/images/vintage_fridge_preview.png" width="384" alt="vintage fridge">
 </p>
 
 
