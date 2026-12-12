@@ -1,6 +1,9 @@
 # Quick Blockout
 
-<video src="docs/images/demo_scene.mp4" controls muted autoplay loop width="100%"></video>
+
+
+https://github.com/user-attachments/assets/2703af24-650f-41fe-aa04-d260cf9e008b
+
 
 1. 用json描述檔，以基本形狀（Box、Cylinder、Frustum、Sphere…），透過 union / subtract / paint / group / mirror 組合出3D模型。
 
