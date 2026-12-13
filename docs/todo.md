@@ -23,7 +23,7 @@
 	- albedo with no lighting(只保留edge其他先不做)
 - [x] id map：multiple albedo texture
 - [x] position + normal：that can wrap texture base on surface
-- [ ] material based detail normal
+- [x] material based detail normal
 - [ ] 處理物件放在容器的遮擋問題。比如：切前後兩層、depth pass + 3D quad
 
 - [ ] percedure generator for floor/wall/pipe(seamless)(modular)
