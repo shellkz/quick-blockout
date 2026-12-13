@@ -23,6 +23,10 @@ https://github.com/user-attachments/assets/2703af24-650f-41fe-aa04-d260cf9e008b
   <img src="docs/images/zaisu_normal.png" width="1080" alt="zaisu normal map">
 </p>
 
+
+https://github.com/user-attachments/assets/46eae5eb-1b30-4b3c-8176-78e3a03461ae
+
+
 ## 3. 動態替換材質
 <p>
   <img src="docs/images/idmap.png" alt="id map">
