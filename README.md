@@ -7,18 +7,26 @@ https://github.com/user-attachments/assets/2703af24-650f-41fe-aa04-d260cf9e008b
 
 1. 用json描述檔，以基本形狀（Box、Cylinder、Frustum、Sphere…），透過 union / subtract / paint / group / mirror 組合出3D模型。
 
-2. 輸出`glTF`或*不同角度拍攝的透明背景`png`。
+2. 輸出`glTF`、渲染圖、遊戲引擎用貼圖(法向量、idmap)。
 
-3. 包裝成`cli`，適用於結合`llm`快速產生簡單多媒體素材。比如：遊戲的placeholder/blockout、影片示意圖。
+3. 包裝成`cli`，適用於結合`llm`快速產生媒體素材。比如：遊戲的資材、影片示意圖。
 
+
+# 特色功能
+## 1. 直接渲染
 <p>
-  <img src="docs/images/crt_monitor_preview.png" width="384" alt="crt monitor">
-  <img src="docs/images/old_desk_preview.png" width="384" alt="old desk">
-  <img src="docs/images/air_conditioner_preview.png" width="384" alt="air conditioner">
-  <img src="docs/images/vintage_fridge_preview.png" width="384" alt="vintage fridge">
+  <img src="docs/images/zaisu_render.png" width="1080" alt="zaisu">
 </p>
 
+## 2. 動態光影
+<p>
+  <img src="docs/images/zaisu_normal.png" width="1080" alt="zaisu normal map">
+</p>
 
+## 3. 動態替換材質
+<p>
+  <img src="docs/images/idmap.png" alt="id map">
+</p>
 
 # 使用步驟
 ## 1. 用json定義形狀
