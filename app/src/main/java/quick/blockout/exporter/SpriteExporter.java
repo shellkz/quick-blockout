@@ -329,6 +329,30 @@ public final class SpriteExporter implements Exporter {
         };
     }
 
+    /**
+     * The depth range of the {@link SpritePass#MATERIAL} map's blue channel, in world
+     * units: blue 0..255 is depth -range..+range along the view direction (larger is
+     * nearer the camera), measured from the world point at the anchor (with
+     * {@link Framing.PixelsPerUnit}, the footprint center at the model's lowest point).
+     * The same in every view: the distance from that point to the farthest vertex.
+     */
+    public double depthRange(Mesh mesh) {
+        return depthRange(mesh, frame(mesh, Bounds.of(mesh.positions())));
+    }
+
+    private static double depthRange(Mesh mesh, Frame frame) {
+        float[] positions = mesh.positions();
+        double[] pivot = frame.pivot();
+        double squared = 0;
+        for (int i = 0; i < positions.length; i += 3) {
+            double dx = positions[i] - pivot[0];
+            double dy = positions[i + 1] - pivot[1];
+            double dz = positions[i + 2] - pivot[2];
+            squared = Math.max(squared, dx * dx + dy * dy + dz * dz);
+        }
+        return squared > 0 ? Math.sqrt(squared) : 1;
+    }
+
     /** Size of the sprites in pixels, and their anchor point (see {@link #canvas}). */
     public record Canvas(int width, int height, double anchorX, double anchorY) {
     }
@@ -510,7 +534,9 @@ public final class SpriteExporter implements Exporter {
                 ? findEdges(zBuffer, world, normal, sw, sh, frame.sampleWidth())
                 : null;
         if (pass == SpritePass.MATERIAL) {
-            return downsampleMaterial(zBuffer, material, edgeMask, frame);
+            // zBuffer depth is from the bounding sphere's center; the map's is from the pivot.
+            double offset = camera.back(bounds.cx() - pivot[0], bounds.cy() - pivot[1], bounds.cz() - pivot[2]);
+            return downsampleMaterial(zBuffer, material, edgeMask, frame, offset, depthRange(mesh, frame));
         }
         return downsample(zBuffer, lit, world, normal, edgeMask, frame, bounds, camera);
     }
@@ -518,20 +544,23 @@ public final class SpriteExporter implements Exporter {
     /**
      * The {@link SpritePass#MATERIAL} image: for each pixel, the material id most of its
      * covered samples have, in red, and the share of them on an edge line times the line
-     * strength, in green: the amount the color passes blend the line color in.
+     * strength, in green: the amount the color passes blend the line color in. Blue is
+     * the average depth of the samples with that id, from the pivot (see {@link #depthRange}).
      * Coverage and the alpha cutoff work as in {@link #downsample}, so it lines up with
      * the color image; the outer half of a CENTERED outline counts as covered, all edge.
      */
     private BufferedImage downsampleMaterial(double[] zBuffer, int[] material, boolean[] edgeMask,
-            Frame frame) {
+            Frame frame, double depthOffset, double depthRange) {
         int width = frame.width();
         int height = frame.height();
         int sw = width * SUPERSAMPLE;
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         int[] votes = new int[SpritePass.MAX_MATERIAL + 1];
+        double[] depthSums = new double[votes.length];
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 Arrays.fill(votes, 0);
+                Arrays.fill(depthSums, 0);
                 int covered = 0;
                 int onEdges = 0;
                 for (int dy = 0; dy < SUPERSAMPLE; dy++) {
@@ -548,6 +577,7 @@ public final class SpriteExporter implements Exporter {
                         }
                         if (onModel) {
                             votes[material[index]]++;
+                            depthSums[material[index]] += zBuffer[index];
                         }
                     }
                 }
@@ -570,7 +600,11 @@ public final class SpriteExporter implements Exporter {
                 int r = id * SpritePass.MATERIAL_STEP;
                 // How far the line color covers the pixel, as in the color passes.
                 int g = channel(edges.strength() * onEdges / covered);
-                image.setRGB(x, y, alpha << 24 | r << 16 | g << 8);
+                // Over a flat face, the average of the samples is the depth at the pixel's
+                // center. A pixel covered only by the outer half of a line keeps 0 depth.
+                double depth = votes[id] == 0 ? 0 : depthSums[id] / votes[id] + depthOffset;
+                int b = channel(depth / depthRange * 0.5 + 0.5);
+                image.setRGB(x, y, alpha << 24 | r << 16 | g << 8 | b);
             }
         }
         return image;

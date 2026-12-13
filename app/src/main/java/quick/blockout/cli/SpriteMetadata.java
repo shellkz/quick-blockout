@@ -51,10 +51,11 @@ final class SpriteMetadata {
      * @param materials  the materials in id order (empty without a material map); each
      *                   with the id the material map holds, its name and its color
      * @param edgeColor  the edge line color, written with the materials (null: no lines)
+     * @param depthRange the material map's depth range in meters, written with the materials
      */
     static String json(String model, boolean sheet, Double ppu, String albedo, String normal,
             String material, boolean unlit, int width, int height, double[] anchor, List<Frame> frames,
-            List<Materials.Material> materials, Color edgeColor) {
+            List<Materials.Material> materials, Color edgeColor, double depthRange) {
         double[] sharedFloor = frames.get(0).floorAnchor();
         for (Frame frame : frames) {
             if (!Arrays.equals(rounded(frame.floorAnchor()), rounded(sharedFloor))) {
@@ -87,6 +88,7 @@ final class SpriteMetadata {
             }
             fields.add(field("materials", "[\n" + String.join(",\n", list) + "\n  ]"));
             fields.add(field("edge_color", edgeColor == null ? "null" : string(Materials.hex(edgeColor))));
+            fields.add(field("depth_range", number(depthRange)));
         }
 
         List<String> items = new ArrayList<>();

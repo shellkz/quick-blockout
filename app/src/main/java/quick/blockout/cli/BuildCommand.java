@@ -220,7 +220,8 @@ public final class BuildCommand implements Command {
                     sheet && sprite.materialMap() ? materialSheet : null,
                     sprite.unlit(), canvas.width(), canvas.height(),
                     new double[] {canvas.anchorX(), canvas.anchorY()}, frames,
-                    sprite.materialMap() ? materials.list() : List.of(), sprites.edgeColor()),
+                    sprite.materialMap() ? materials.list() : List.of(), sprites.edgeColor(),
+                    sprites.depthRange(mesh)),
                     StandardCharsets.UTF_8);
             out.println("wrote metadata " + metaFile + " (files, frame size and order, anchor, floor point"
                     + (sprite.materialMap() ? ", materials" : "") + ")");

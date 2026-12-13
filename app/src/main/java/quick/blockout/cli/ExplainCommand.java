@@ -129,7 +129,8 @@ public final class ExplainCommand implements Command {
               build sprite then also writes a material map next to each sprite,
               <model name>_yaw045_pitch030_material.png (with --sheet
               <model name>_sheet_material.png): red is the part number times 51
-              (0 = no part), green how much of the pixel is edge line. Turn it off with
+              (0 = no part), green how much of the pixel is edge line, blue its depth
+              (for textures laid on in model space). Turn it off with
               "material_map": false in "sprite".
 
             SPRITE SETTINGS (all optional)
@@ -161,8 +162,10 @@ public final class ExplainCommand implements Command {
             point: the spot on the ground under the footprint center. For a model that
             hangs above the ground (a mirror, a shelf) the floor point lies below the
             anchor; build prints it then, as the pivot to place the sprite by its floor
-            position. With parts, it also lists them (number, name, color) and the edge
-            line color, for an engine to redraw the lines over a new color.
+            position. With parts, it also lists them (number, name, color), the edge line
+            color, for an engine to redraw the lines over a new color, and "depth_range":
+            blue 0..255 in the material map is depth -range..+range meters toward the
+            camera from the anchor's point in the model.
 
             TIPS
             - Blockout means a few big shapes, not detail. Keep sizes roughly real, and

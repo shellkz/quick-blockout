@@ -29,7 +29,11 @@ public enum SpritePass {
      * id {@value #MAX_MATERIAL}; decode as round(red / 255 * 5)), the id most of the
      * pixel's samples have. Green is how far the edge line color covers the pixel,
      * 0..255 (the share of its samples on a line times the line strength), so an engine
-     * can draw the lines over a new color as mix(color, line color, green). Blue is 0.
+     * can draw the lines over a new color as mix(color, line color, green). Blue is the
+     * depth along the view direction (larger is nearer the camera), from the world point
+     * at the anchor, mapped from -range..+range to 0..255 with the range
+     * {@link SpriteExporter#depthRange}; with the pixel's position on screen it gives the
+     * point's position in the model, for textures laid on in model space.
      * Same coverage as the color passes.
      */
     MATERIAL("_material");
