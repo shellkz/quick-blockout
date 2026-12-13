@@ -12,6 +12,7 @@ import quick.blockout.cli.Cli;
 import quick.blockout.cli.Command;
 import quick.blockout.cli.DemoCommand;
 import quick.blockout.cli.ExplainCommand;
+import quick.blockout.cli.NormalCommand;
 import quick.blockout.cli.SpriteStyle;
 import quick.blockout.exporter.Exporter;
 import quick.blockout.exporter.ObjExporter;
@@ -27,7 +28,7 @@ import quick.blockout.solid.Sphere;
 public class App {
 
     public static void main(String[] args) {
-        List<Command> commands = List.of(new BuildCommand(), new DemoCommand(App::demo));
+        List<Command> commands = List.of(new BuildCommand(), new NormalCommand(), new DemoCommand(App::demo));
         // explain describes the others, so it gets them; it comes first in the help.
         List<Command> all = new ArrayList<>();
         all.add(new ExplainCommand(commands));
