@@ -48,8 +48,9 @@ import quick.blockout.mesh.Mesh;
  * {@value #CREASE_DEGREES} degrees, at steps between parallel faces (such as legs set in
  * from a seat edge), and, if {@link EdgeOutline} asks for it, around the silhouette.
  *
- * <p>{@link #withPass} renders the same views as unlit color or as a normal map
- * instead (see {@link SpritePass}), for engines that light sprites themselves.
+ * <p>{@link #withPass} renders the same views as unlit color, a normal map or a
+ * material map instead (see {@link SpritePass}), for engines that light or texture
+ * sprites themselves.
  */
 public final class SpriteExporter implements Exporter {
 
@@ -153,6 +154,19 @@ public final class SpriteExporter implements Exporter {
     public SpriteExporter withPass(SpritePass pass) {
         return new SpriteExporter(framing, angles, axisGradients, depthShading, edges, alphaCutoff, ambient,
                 filePrefix, pass);
+    }
+
+    /**
+     * The edge line color, or null when edges are off: what an engine blends over a new
+     * color by the green of the {@link SpritePass#MATERIAL} pass.
+     */
+    public Color edgeColor() {
+        if (edges.thickness() == 0) {
+            return null;
+        }
+        double[] rgb = edges.rgb();
+        return new Color((int) Math.round(rgb[0] * 255), (int) Math.round(rgb[1] * 255),
+                (int) Math.round(rgb[2] * 255));
     }
 
     /** The file name, without folder, that {@link #export} writes for {@code angle}. */
@@ -399,7 +413,16 @@ public final class SpriteExporter implements Exporter {
         float[] positions = mesh.positions();
         float[] normals = mesh.normals();
         float[] colors = mesh.colors();
+        int[] materials = mesh.materials();
         int vertexCount = mesh.vertexCount();
+        if (pass == SpritePass.MATERIAL) {
+            for (int material : materials) {
+                if (material > SpritePass.MAX_MATERIAL) {
+                    throw new IllegalArgumentException("material id " + material + " is over the "
+                            + SpritePass.MAX_MATERIAL + " a material map can hold");
+                }
+            }
+        }
 
         // Project every vertex once: screen x/y in samples (y down), depth (larger is
         // nearer the camera), and its brightness (ambient cube plus Lambert), which scales the mesh's
@@ -428,13 +451,15 @@ public final class SpriteExporter implements Exporter {
             light[v] = pass == SpritePass.LIT ? ambientLight + DIFFUSE * lambert : 1;
         }
 
-        // Per sample: nearest depth, its lit color (r, g, b), world position and normal.
+        // Per sample: nearest depth, its lit color (r, g, b), world position, normal and
+        // material id.
         int sampleCount = sw * sh;
         double[] zBuffer = new double[sampleCount];
         Arrays.fill(zBuffer, Double.NEGATIVE_INFINITY);
         double[] lit = new double[sampleCount * 3];
         double[] world = new double[sampleCount * 3];
         double[] normal = new double[sampleCount * 3];
+        int[] material = new int[sampleCount];
 
         int[] indices = mesh.indices();
         for (int t = 0; t < indices.length; t += 3) {
@@ -466,6 +491,7 @@ public final class SpriteExporter implements Exporter {
                     int index = py * sw + px;
                     if (z > zBuffer[index]) {
                         zBuffer[index] = z;
+                        material[index] = materials[a];  // shared by the triangle's vertices
                         double brightness = wa * light[a] + wb * light[b] + wc * light[c];
                         for (int k = 0; k < 3; k++) {
                             double albedo = wa * colors[a * 3 + k]
@@ -483,7 +509,71 @@ public final class SpriteExporter implements Exporter {
         boolean[] edgeMask = edges.thickness() > 0
                 ? findEdges(zBuffer, world, normal, sw, sh, frame.sampleWidth())
                 : null;
+        if (pass == SpritePass.MATERIAL) {
+            return downsampleMaterial(zBuffer, material, edgeMask, frame);
+        }
         return downsample(zBuffer, lit, world, normal, edgeMask, frame, bounds, camera);
+    }
+
+    /**
+     * The {@link SpritePass#MATERIAL} image: for each pixel, the material id most of its
+     * covered samples have, in red, and the share of them on an edge line times the line
+     * strength, in green: the amount the color passes blend the line color in.
+     * Coverage and the alpha cutoff work as in {@link #downsample}, so it lines up with
+     * the color image; the outer half of a CENTERED outline counts as covered, all edge.
+     */
+    private BufferedImage downsampleMaterial(double[] zBuffer, int[] material, boolean[] edgeMask,
+            Frame frame) {
+        int width = frame.width();
+        int height = frame.height();
+        int sw = width * SUPERSAMPLE;
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        int[] votes = new int[SpritePass.MAX_MATERIAL + 1];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                Arrays.fill(votes, 0);
+                int covered = 0;
+                int onEdges = 0;
+                for (int dy = 0; dy < SUPERSAMPLE; dy++) {
+                    for (int dx = 0; dx < SUPERSAMPLE; dx++) {
+                        int index = (y * SUPERSAMPLE + dy) * sw + (x * SUPERSAMPLE + dx);
+                        boolean onModel = zBuffer[index] != Double.NEGATIVE_INFINITY;
+                        boolean onEdge = edgeMask != null && edgeMask[index];
+                        if (!onModel && !onEdge) {
+                            continue;
+                        }
+                        covered++;
+                        if (onEdge) {
+                            onEdges++;
+                        }
+                        if (onModel) {
+                            votes[material[index]]++;
+                        }
+                    }
+                }
+                if (covered == 0) {
+                    continue;
+                }
+                double coverage = (double) covered / (SUPERSAMPLE * SUPERSAMPLE);
+                if (alphaCutoff != 0 && coverage < alphaCutoff) {
+                    continue;
+                }
+                int alpha = alphaCutoff == 0 ? (int) Math.round(255 * coverage) : 255;
+                // Most votes wins; on a tie the lower id, so the result does not depend on
+                // the order of the samples.
+                int id = 0;
+                for (int m = 1; m < votes.length; m++) {
+                    if (votes[m] > votes[id]) {
+                        id = m;
+                    }
+                }
+                int r = id * SpritePass.MATERIAL_STEP;
+                // How far the line color covers the pixel, as in the color passes.
+                int g = channel(edges.strength() * onEdges / covered);
+                image.setRGB(x, y, alpha << 24 | r << 16 | g << 8);
+            }
+        }
+        return image;
     }
 
     /**

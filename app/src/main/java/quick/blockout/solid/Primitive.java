@@ -3,6 +3,7 @@ package quick.blockout.solid;
 import eu.mihosoft.jcsg.CSG;
 import java.awt.Color;
 import java.util.Objects;
+import quick.blockout.mesh.Mesh;
 
 /**
  * A basic shape. Subclasses only describe their geometry in local space, as flat faces
@@ -28,12 +29,18 @@ public abstract non-sealed class Primitive extends Solid {
 
     private Transform transform = Transform.IDENTITY;
     private Color color = DEFAULT_COLOR;
+    private int material = Mesh.NO_MATERIAL;
 
     Primitive() {
     }
 
     public Color color() {
         return color;
+    }
+
+    /** This shape's material id; {@link Mesh#NO_MATERIAL} (0) when it has none. */
+    public int material() {
+        return material;
     }
 
     /** Moves this shape by (dx, dy, dz). */
@@ -94,6 +101,19 @@ public abstract non-sealed class Primitive extends Solid {
         return this;
     }
 
+    /**
+     * Sets this shape's material id, which an engine uses to give its faces a material of
+     * its own; {@link Mesh#NO_MATERIAL} (0) for none. Every face keeps it through CSG, as
+     * with the color.
+     */
+    public Primitive setMaterial(int material) {
+        if (material < 0) {
+            throw new IllegalArgumentException("material must not be negative: " + material);
+        }
+        this.material = material;
+        return this;
+    }
+
     @Override
     public abstract Primitive copy();
 
@@ -104,12 +124,14 @@ public abstract non-sealed class Primitive extends Solid {
         Primitive target = copy;
         target.transform = transform; // Transform is immutable, so sharing it is safe
         target.color = color;
+        target.material = material;
         return copy;
     }
 
     /** Placement and color, for subclasses' {@code toString}. */
     String stateText() {
-        return transform + ", color #" + String.format("%06x", color.getRGB() & 0xffffff);
+        return transform + ", color #" + String.format("%06x", color.getRGB() & 0xffffff)
+                + (material != Mesh.NO_MATERIAL ? ", material " + material : "");
     }
 
     /** The shape in local space, centered on the origin, as the faces of a closed solid. */
@@ -117,6 +139,6 @@ public abstract non-sealed class Primitive extends Solid {
 
     @Override
     final CSG toCsg() {
-        return Csg.fromFaces(localFaces(), transform, color);
+        return Csg.fromFaces(localFaces(), transform, color, material);
     }
 }

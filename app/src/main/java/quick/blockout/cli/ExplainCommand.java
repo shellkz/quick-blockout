@@ -36,8 +36,9 @@ public final class ExplainCommand implements Command {
             - Coordinates are in the model's space, except inside a group (see group).
 
             FILE
-              { "solid": <node>, "sprite": { ...settings... } }
-            "sprite" is optional and only used by build sprite.
+              { "solid": <node>, "sprite": { ...settings... }, "materials": [ ... ] }
+            "sprite" is optional and only used by build sprite. "materials" is optional
+            (see MATERIALS).
 
             NODES: each node is an object with exactly one key.
               {"box":      {"size": [x, y, z]}}
@@ -46,13 +47,14 @@ public final class ExplainCommand implements Command {
               {"sphere":   {"radius": r, "segments": 12, "rings": 6}}
               {"union":    [node, node, ...]}      all of them joined
               {"subtract": [node, cutter, ...]}    the first node minus all the others
-              {"paint":    {"body": node, "region": node, "color": "#rrggbb"}}
+              {"paint":    {"body": node, "region": node, "color": "#rrggbb", "material": name}}
               {"group":    {"nodes": [node, ...], "at": [x, y, z], "rotate": [x, y, z]}}
               {"mirror":   {"axes": ["x"], "nodes": [node, ...]}}
             Every shape also takes
               "at": [x, y, z]       center position, default [0, 0, 0]
               "rotate": [x, y, z]   degrees, default [0, 0, 0]; see ROTATE
               "color": "#rrggbb"    or [r, g, b] with 0..255; default beige #d9ccb8
+              "material": "seat"    optional: the part it belongs to (see MATERIALS)
             box and cylinder can be placed by two end points instead (see FROM / TO).
             cylinder
               Stands along Y: "height" runs from the bottom (-y) to the top (+y). Use
@@ -113,6 +115,23 @@ public final class ExplainCommand implements Command {
               braces, pipes. Let the ends sink a little into what they rest on (the
               ground, a wall): the tilted end faces leave a gap otherwise.
 
+            MATERIALS: parts an engine can recolor or texture on its own
+              Name the part a shape belongs to with "material", such as "seat" or
+              "handle"; shapes of one part share the name. A paint can name one too,
+              for the patch it paints (without one, the patch keeps the body's).
+              Shapes without "material" belong to no part and keep their colors.
+              At most 4 parts per model. Give the shapes of one part one color: it
+              is the part's default color in the engine (build warns otherwise).
+              To fix the order, check the names or set a part's color, list them:
+                "materials": [{"name": "seat", "color": "#aa3333"}, {"name": "handle"}]
+              Then a shape may only name a listed part. Without the list, parts are
+              numbered in the order shapes first name them.
+              build sprite then also writes a material map next to each sprite,
+              <model name>_yaw045_pitch030_material.png (with --sheet
+              <model name>_sheet_material.png): red is the part number times 51
+              (0 = no part), green how much of the pixel is edge line. Turn it off with
+              "material_map": false in "sprite".
+
             SPRITE SETTINGS (all optional)
               "size": 64          width and height in pixels; the model is fit to the image
               "ppu": 48           pixels per meter, instead of "size"; the image size follows
@@ -123,6 +142,7 @@ public final class ExplainCommand implements Command {
               "edges": true       dark lines at creases and steps; false suits round models
               "unlit": false      true: colors without lighting, edge lines kept (as --unlit)
               "normal": false     true: also write normal maps (as --normal)
+              "material_map": true   write material maps when the model has parts (see MATERIALS)
             Files are named like <model name>_yaw045_pitch030.png.
             For an engine that lights sprites itself (Godot 2D lights), use "unlit" and
             "normal" together: the unlit sprite is the diffuse texture, the
@@ -141,7 +161,8 @@ public final class ExplainCommand implements Command {
             point: the spot on the ground under the footprint center. For a model that
             hangs above the ground (a mirror, a shelf) the floor point lies below the
             anchor; build prints it then, as the pivot to place the sprite by its floor
-            position.
+            position. With parts, it also lists them (number, name, color) and the edge
+            line color, for an engine to redraw the lines over a new color.
 
             TIPS
             - Blockout means a few big shapes, not detail. Keep sizes roughly real, and

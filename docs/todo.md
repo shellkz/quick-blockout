@@ -27,7 +27,7 @@
 - [ ] percedure generator for floor/wall/pipe(seamless)(modular)
 - [ ] id map：multiple albedo texture
 - [ ] position + normal：that can wrap texture base on surface
-- [ ] 到像素遮罩：處理物件放在容器的遮擋問題。CLI 切前後兩層、depth pass + 3D quad
+- [ ] 深度像素遮罩：處理物件放在容器的遮擋問題。CLI 切前後兩層、depth pass + 3D quad
 
 
 # 進階

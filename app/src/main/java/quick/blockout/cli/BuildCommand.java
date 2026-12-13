@@ -35,9 +35,9 @@ import quick.blockout.solid.Solid;
  */
 public final class BuildCommand implements Command {
 
-    private static final List<String> FILE_FIELDS = List.of("solid", "sprite");
+    private static final List<String> FILE_FIELDS = List.of("solid", "sprite", "materials");
     private static final List<String> SPRITE_FIELDS =
-            List.of("size", "ppu", "pitch", "directions", "angles", "edges", "unlit", "normal");
+            List.of("size", "ppu", "pitch", "directions", "angles", "edges", "unlit", "normal", "material_map");
 
     public static final int DEFAULT_SIZE = 64;
     public static final double DEFAULT_PITCH = 30;
@@ -127,10 +127,14 @@ public final class BuildCommand implements Command {
             throw new UsageException("model file not found: " + in);
         }
         Fields file = new Fields(Json.parse(text), "(file)", FILE_FIELDS);
-        Solid solid = SolidJson.parse(file.get("solid"), "solid");
+        Materials materials = Materials.of(file);
+        Solid solid = SolidJson.parse(file.get("solid"), "solid", materials);
+        for (String warning : materials.warnings()) {
+            out.println("warning: " + warning);
+        }
         // Read the sprite settings before the slow build, so mistakes show up at once.
         Sprite sprite = format.equals("sprite") || preview
-                ? sprite(file, ppu, arguments.has(UNLIT), arguments.has(NORMAL))
+                ? sprite(file, ppu, arguments.has(UNLIT), arguments.has(NORMAL), materials)
                 : null;
 
         Mesh mesh = solid.toMesh();
@@ -143,6 +147,8 @@ public final class BuildCommand implements Command {
         } else {
             SpriteExporter sprites = sprite.style(sprite.angles()).withFilePrefix(name + "_");
             SpriteExporter normals = sprites.withPass(SpritePass.NORMAL);
+            SpriteExporter materialMaps = sprites.withPass(SpritePass.MATERIAL);
+            String materialSheet = name + "_sheet" + SpritePass.MATERIAL.suffix() + ".png";
             SpriteExporter.Canvas canvas = canvas(sprites, mesh, sprite);
             String where;
             if (sheet) {
@@ -159,6 +165,11 @@ public final class BuildCommand implements Command {
                     new SpriteSheetExporter(normals).export(mesh, normalFile);
                     out.println("wrote normal map sheet " + normalFile + ", same size and frames");
                 }
+                if (sprite.materialMap()) {
+                    Path materialFile = target.resolve(materialSheet);
+                    new SpriteSheetExporter(materialMaps).export(mesh, materialFile);
+                    out.println("wrote material map sheet " + materialFile + ", same size and frames");
+                }
                 where = "every frame";
             } else {
                 sprites.export(mesh, target);
@@ -172,6 +183,13 @@ public final class BuildCommand implements Command {
                     out.println("wrote " + sprite.angles().size() + " normal maps, same size, to " + target + ":");
                     for (ViewAngle angle : sprite.angles()) {
                         out.println("  " + normals.fileName(angle));
+                    }
+                }
+                if (sprite.materialMap()) {
+                    materialMaps.export(mesh, target);
+                    out.println("wrote " + sprite.angles().size() + " material maps, same size, to " + target + ":");
+                    for (ViewAngle angle : sprite.angles()) {
+                        out.println("  " + materialMaps.fileName(angle));
                     }
                 }
                 where = "every sprite";
@@ -188,6 +206,7 @@ public final class BuildCommand implements Command {
                 frames.add(new SpriteMetadata.Frame(angle,
                         sheet ? null : sprites.fileName(angle),
                         sheet || !sprite.normal() ? null : normals.fileName(angle),
+                        sheet || !sprite.materialMap() ? null : materialMaps.fileName(angle),
                         sheet ? i * canvas.width() : 0,
                         sprites.floorAnchor(mesh, angle)));
             }
@@ -198,9 +217,13 @@ public final class BuildCommand implements Command {
                     sprite.framing() instanceof Framing.PixelsPerUnit p ? p.ppu() : null,
                     sheet ? name + "_sheet.png" : null,
                     sheet && sprite.normal() ? name + "_sheet" + SpritePass.NORMAL.suffix() + ".png" : null,
+                    sheet && sprite.materialMap() ? materialSheet : null,
                     sprite.unlit(), canvas.width(), canvas.height(),
-                    new double[] {canvas.anchorX(), canvas.anchorY()}, frames), StandardCharsets.UTF_8);
-            out.println("wrote metadata " + metaFile + " (files, frame size and order, anchor, floor point)");
+                    new double[] {canvas.anchorX(), canvas.anchorY()}, frames,
+                    sprite.materialMap() ? materials.list() : List.of(), sprites.edgeColor()),
+                    StandardCharsets.UTF_8);
+            out.println("wrote metadata " + metaFile + " (files, frame size and order, anchor, floor point"
+                    + (sprite.materialMap() ? ", materials" : "") + ")");
         }
         if (preview) {
             String given = arguments.value(PREVIEW);
@@ -209,12 +232,19 @@ public final class BuildCommand implements Command {
                     : Path.of(given);
             SpriteExporter views = sprite.style(PREVIEW_ANGLES);
             canvas(views, mesh, sprite);
-            List<SpriteExporter> rows = sprite.normal()
-                    ? List.of(views, views.withPass(SpritePass.NORMAL))
-                    : List.of(views);
+            List<SpriteExporter> rows = new ArrayList<>(List.of(views));
+            List<String> rowNames = new ArrayList<>(List.of("the sprites"));
+            if (sprite.normal()) {
+                rows.add(views.withPass(SpritePass.NORMAL));
+                rowNames.add("the normal maps");
+            }
+            if (sprite.materialMap()) {
+                rows.add(views.withPass(SpritePass.MATERIAL));
+                rowNames.add("the material maps");
+            }
             new PreviewExporter(rows, PREVIEW_MIN_SIZE).export(mesh, previewFile);
             out.println("wrote preview " + previewFile + " (left to right: front, 45 degrees, side"
-                    + (sprite.normal() ? "; top row the sprites, bottom row the normal maps)" : ")"));
+                    + (rows.size() > 1 ? "; rows from the top: " + String.join(", ", rowNames) : "") + ")");
         }
     }
 
@@ -296,7 +326,7 @@ public final class BuildCommand implements Command {
     }
 
     private record Sprite(Framing framing, boolean ppuFromCommandLine, List<ViewAngle> angles,
-            boolean edges, boolean unlit, boolean normal) {
+            boolean edges, boolean unlit, boolean normal, boolean materialMap) {
 
         /** The project's look with these settings, at {@code angles}; lit or unlit as set. */
         SpriteExporter style(List<ViewAngle> angles) {
@@ -306,11 +336,14 @@ public final class BuildCommand implements Command {
     }
 
     /**
-     * @param ppu    {@code --ppu} from the command line, or null
-     * @param unlit  {@code --unlit} given; turns it on even if the file says false
-     * @param normal {@code --normal} given; likewise
+     * @param ppu       {@code --ppu} from the command line, or null
+     * @param unlit     {@code --unlit} given; turns it on even if the file says false
+     * @param normal    {@code --normal} given; likewise
+     * @param materials the model's materials: a material map is written when it has any,
+     *                  unless the file says "material_map": false
      */
-    private static Sprite sprite(Fields file, Double ppu, boolean unlit, boolean normal) {
+    private static Sprite sprite(Fields file, Double ppu, boolean unlit, boolean normal,
+            Materials materials) {
         Fields f = new Fields(file.has("sprite") ? file.get("sprite") : Map.of(), "sprite",
                 SPRITE_FIELDS);
         if (f.has("size") && f.has("ppu")) {
@@ -365,6 +398,7 @@ public final class BuildCommand implements Command {
             throw new InputException(f.path(), e.getMessage());
         }
         return new Sprite(framing, ppu != null, angles, edges,
-                unlit || f.bool("unlit", false), normal || f.bool("normal", false));
+                unlit || f.bool("unlit", false), normal || f.bool("normal", false),
+                !materials.isEmpty() && f.bool("material_map", true));
     }
 }

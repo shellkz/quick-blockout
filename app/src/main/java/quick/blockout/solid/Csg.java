@@ -25,6 +25,9 @@ final class Csg {
     /** Property storage key holding a polygon's color as float[] {r, g, b} in 0..1. */
     private static final String COLOR_KEY = "quick-blockout:color";
 
+    /** Property storage key holding a polygon's material id as an Integer; absent means none. */
+    private static final String MATERIAL_KEY = "quick-blockout:material";
+
     /** Polygons whose area is below this are dropped as degenerate. */
     private static final double MIN_NORMAL_LENGTH = 1e-12;
 
@@ -32,11 +35,12 @@ final class Csg {
     }
 
     /**
-     * A shape's faces, placed by {@code transform} and all in {@code color}. Each face
-     * becomes one JCSG polygon, whole: its color goes in the polygon's property storage
+     * A shape's faces, placed by {@code transform}, all in {@code color} and of material
+     * {@code material} (0 for none). Each face becomes one JCSG polygon, whole: its color
+     * and material go in the polygon's property storage
      * under our own key, which JCSG carries through every split.
      */
-    static CSG fromFaces(FaceList faces, Transform transform, Color color) {
+    static CSG fromFaces(FaceList faces, Transform transform, Color color, int material) {
         float[] rgb = {color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f};
         List<Polygon> polygons = new ArrayList<>();
         for (List<double[]> face : faces.faces()) {
@@ -58,6 +62,7 @@ final class Csg {
                 vertices.add(new Vertex(Vector3d.xyz(c[0], c[1], c[2]), normal));
             }
             PropertyStorage storage = new PropertyStorage();
+            storage.set(MATERIAL_KEY, material);
             storage.set(COLOR_KEY, rgb.clone());
             polygons.add(new Polygon(vertices, storage));
         }
@@ -96,11 +101,12 @@ final class Csg {
     }
 
     /**
-     * {@code csg} with every polygon in {@code color}. The polygons are rebuilt with
+     * {@code csg} with every polygon in {@code color}, and of {@code material} if it is not
+     * null (null keeps each polygon's own material). The polygons are rebuilt with
      * their own property storage: split pieces of one face share theirs, and those
      * pieces may also sit in other solids.
      */
-    static CSG recolor(CSG csg, Color color) {
+    static CSG recolor(CSG csg, Color color, Integer material) {
         float[] rgb = {color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f};
         List<Polygon> polygons = new ArrayList<>();
         for (Polygon polygon : csg.getPolygons()) {
@@ -110,6 +116,7 @@ final class Csg {
             }
             PropertyStorage storage = new PropertyStorage();
             storage.set(COLOR_KEY, rgb.clone());
+            storage.set(MATERIAL_KEY, material != null ? material : materialOf(polygon));
             polygons.add(new Polygon(vertices, storage));
         }
         return CSG.fromPolygons(polygons);
@@ -141,6 +148,7 @@ final class Csg {
         float[] positions = new float[vertexCount * 3];
         float[] normals = new float[vertexCount * 3];
         float[] colors = new float[vertexCount * 3];
+        int[] materials = new int[vertexCount];
         int[] indices = new int[triangleCount * 3];
         int vertex = 0;
         int index = 0;
@@ -151,6 +159,7 @@ final class Csg {
             }
             Polygon polygon = polygons.get(f);
             float[] color = colorOf(polygon);
+            int material = materialOf(polygon);
             List<Vertex> vertices = polygon.vertices;
             int first = vertex;
             for (Vertex v : vertices) {
@@ -162,6 +171,7 @@ final class Csg {
                 normals[base + 1] = (float) normal[1];
                 normals[base + 2] = (float) normal[2];
                 System.arraycopy(color, 0, colors, base, 3);
+                materials[vertex] = material;
                 vertex++;
             }
             for (int k = 1; k < vertices.size() - 1; k++) {
@@ -170,11 +180,15 @@ final class Csg {
                 indices[index++] = first + k + 1;
             }
         }
-        return new Mesh(positions, normals, colors, indices);
+        return new Mesh(positions, normals, colors, materials, indices);
     }
 
     private static float[] colorOf(Polygon polygon) {
         return polygon.getStorage().<float[]>getValue(COLOR_KEY).orElse(Mesh.DEFAULT_COLOR);
+    }
+
+    private static int materialOf(Polygon polygon) {
+        return polygon.getStorage().<Integer>getValue(MATERIAL_KEY).orElse(Mesh.NO_MATERIAL);
     }
 
     private static List<double[]> positionsOf(List<Vertex> vertices) {

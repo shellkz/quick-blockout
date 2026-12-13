@@ -1,5 +1,6 @@
 package quick.blockout.cli;
 
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +12,7 @@ import quick.blockout.solid.Cylinder;
 import quick.blockout.solid.Frustum;
 import quick.blockout.solid.Group;
 import quick.blockout.solid.Mirror;
+import quick.blockout.solid.Paint;
 import quick.blockout.solid.Primitive;
 import quick.blockout.solid.Solid;
 import quick.blockout.solid.Sphere;
@@ -28,8 +30,10 @@ import quick.blockout.solid.Sphere;
  * </pre>
  *
  * Shapes also take "at" (center), "rotate" (degrees about X, Y, Z) and "color"; a box or
- * cylinder can instead be placed by "from" and "to", its two end points. Value checks are left to the shapes'
- * constructors; their messages are passed on with the node's path in front.
+ * cylinder can instead be placed by "from" and "to", its two end points. Shapes and
+ * paints can name a "material": a part an engine can give a material of its own (see
+ * {@link Materials}). Value checks are left to the shapes' constructors; their messages
+ * are passed on with the node's path in front.
  */
 public final class SolidJson {
 
@@ -38,22 +42,37 @@ public final class SolidJson {
     private static final List<String> TYPES =
             List.of("box", "cylinder", "frustum", "sphere", "union", "subtract", "paint", "group", "mirror");
 
-    private static final List<String> BOX = List.of("size", "from", "to", "at", "rotate", "color");
+    private static final List<String> BOX = List.of("size", "from", "to", "at", "rotate", "color", "material");
     private static final List<String> CYLINDER = List.of("radius", "bottomRadius", "topRadius",
-            "height", "segments", "from", "to", "at", "rotate", "color");
+            "height", "segments", "from", "to", "at", "rotate", "color", "material");
     private static final List<String> FRUSTUM = List.of("bottom", "top", "height", "topOffset",
-            "at", "rotate", "color");
+            "at", "rotate", "color", "material");
     private static final List<String> MIRROR = List.of("axes", "nodes");
     private static final List<String> GROUP = List.of("nodes", "at", "rotate");
-    private static final List<String> PAINT = List.of("body", "region", "color");
+    private static final List<String> PAINT = List.of("body", "region", "color", "material");
     private static final List<String> SPHERE = List.of("radius", "segments", "rings", "at", "rotate",
-            "color");
+            "color", "material");
 
-    private SolidJson() {
+    private final Materials materials;
+
+    private SolidJson(Materials materials) {
+        this.materials = materials;
     }
 
-    /** Reads the node {@code value}, found at {@code path} in the file. */
+    /**
+     * Reads the node {@code value}, found at {@code path} in the file. Materials are
+     * collected as shapes name them.
+     */
     public static Solid parse(Object value, String path) {
+        return parse(value, path, Materials.collected());
+    }
+
+    /** Reads the node {@code value}; the material names shapes give are looked up in {@code materials}. */
+    static Solid parse(Object value, String path, Materials materials) {
+        return new SolidJson(materials).node(value, path);
+    }
+
+    private Solid node(Object value, String path) {
         Map<String, Object> node = Fields.object(value, path);
         if (node.size() != 1) {
             throw new InputException(path, "a node must have exactly one key, one of "
@@ -78,33 +97,33 @@ public final class SolidJson {
     }
 
     /** All children joined, folded left. */
-    private static Solid union(Object body, String path) {
+    private Solid union(Object body, String path) {
         List<Object> children = Fields.array(body, path);
         if (children.isEmpty()) {
             throw new InputException(path, "union needs at least one node");
         }
-        Solid result = parse(children.get(0), path + "[0]");
+        Solid result = node(children.get(0), path + "[0]");
         for (int i = 1; i < children.size(); i++) {
-            result = result.union(parse(children.get(i), path + "[" + i + "]"));
+            result = result.union(node(children.get(i), path + "[" + i + "]"));
         }
         return result;
     }
 
     /** The first child minus every other one. */
-    private static Solid subtract(Object body, String path) {
+    private Solid subtract(Object body, String path) {
         List<Object> children = Fields.array(body, path);
         if (children.size() < 2) {
             throw new InputException(path, "subtract needs a node and at least one cutter");
         }
-        Solid result = parse(children.get(0), path + "[0]");
+        Solid result = node(children.get(0), path + "[0]");
         for (int i = 1; i < children.size(); i++) {
-            result = result.subtract(parse(children.get(i), path + "[" + i + "]"));
+            result = result.subtract(node(children.get(i), path + "[" + i + "]"));
         }
         return result;
     }
 
     /** The nodes joined, plus their mirror images across each axis. */
-    private static Solid mirror(Fields f) {
+    private Solid mirror(Fields f) {
         List<Object> names = Fields.array(f.get("axes"), f.path("axes"));
         if (names.isEmpty()) {
             throw new InputException(f.path("axes"), "give at least one axis: \"x\", \"y\" or \"z\"");
@@ -128,20 +147,20 @@ public final class SolidJson {
     }
 
     /** The "nodes" of a group or mirror, at least one. */
-    private static List<Solid> children(Fields f) {
+    private List<Solid> children(Fields f) {
         List<Object> nodes = Fields.array(f.get("nodes"), f.path("nodes"));
         if (nodes.isEmpty()) {
             throw new InputException(f.path("nodes"), "give at least one node");
         }
         List<Solid> children = new ArrayList<>(nodes.size());
         for (int i = 0; i < nodes.size(); i++) {
-            children.add(parse(nodes.get(i), f.path("nodes") + "[" + i + "]"));
+            children.add(node(nodes.get(i), f.path("nodes") + "[" + i + "]"));
         }
         return children;
     }
 
     /** The nodes joined, then turned by "rotate" about the group's origin and moved to "at". */
-    private static Solid group(Fields f) {
+    private Solid group(Fields f) {
         List<Solid> children = children(f);
         double[] at = f.numbers("at", 0, 0, 0);
         double[] rotate = f.numbers("rotate", 0, 0, 0);
@@ -150,16 +169,19 @@ public final class SolidJson {
     }
 
     /** The body with the part inside the region recolored. */
-    private static Solid paint(Fields f) {
+    private Solid paint(Fields f) {
         if (!f.has("color")) {
             throw new InputException(f.path(), "missing field \"color\"");
         }
-        Solid body = parse(f.get("body"), f.path("body"));
-        Solid region = parse(f.get("region"), f.path("region"));
-        return body.paint(region, f.color("color", Primitive.DEFAULT_COLOR));
+        Solid body = node(f.get("body"), f.path("body"));
+        Solid region = node(f.get("region"), f.path("region"));
+        Color color = f.color("color", Primitive.DEFAULT_COLOR);
+        Integer material = f.has("material")
+                ? materials.id(f.get("material"), color, f.path("material")) : null;
+        return new Paint(body, region, color, material);
     }
 
-    private static Solid box(Fields f) {
+    private Solid box(Fields f) {
         if (fromTo(f)) {
             if (f.get("size") instanceof List<?> list && list.size() == 3) {
                 throw new InputException(f.path("size"), "with \"from\" and \"to\", size is "
@@ -174,7 +196,7 @@ public final class SolidJson {
         return place(f, () -> new Box(size[0], size[1], size[2]));
     }
 
-    private static Solid cylinder(Fields f) {
+    private Solid cylinder(Fields f) {
         double bottom;
         double top;
         if (f.has("radius")) {
@@ -201,7 +223,7 @@ public final class SolidJson {
         return place(f, () -> new Cylinder(bottom, top, height, segments));
     }
 
-    private static Solid frustum(Fields f) {
+    private Solid frustum(Fields f) {
         double[] bottom = f.numbers("bottom", 2);
         double[] top = f.numbers("top", 2);
         double height = f.number("height");
@@ -210,7 +232,7 @@ public final class SolidJson {
                 .setTopOffset(offset[0], offset[1]));
     }
 
-    private static Solid sphere(Fields f) {
+    private Solid sphere(Fields f) {
         double radius = f.number("radius");
         int segments = f.integer("segments", Sphere.DEFAULT_SEGMENTS);
         int rings = f.integer("rings", f.has("segments")
@@ -239,7 +261,7 @@ public final class SolidJson {
     }
 
     /** Makes the shape, then turns it by "rotate", moves it to "at" and colors it. */
-    private static Solid place(Fields f, Supplier<Primitive> shape) {
+    private Solid place(Fields f, Supplier<Primitive> shape) {
         double[] at = f.numbers("at", 0, 0, 0);
         double[] rotate = f.numbers("rotate", 0, 0, 0);
         return color(f, made(f, shape).setRotation(rotate[0], rotate[1], rotate[2])
@@ -255,7 +277,13 @@ public final class SolidJson {
         }
     }
 
-    private static Solid color(Fields f, Primitive primitive) {
-        return primitive.setColor(f.color("color", Primitive.DEFAULT_COLOR));
+    /** Colors the shape, and gives it the material it names, if any. */
+    private Solid color(Fields f, Primitive primitive) {
+        Color color = f.color("color", Primitive.DEFAULT_COLOR);
+        primitive.setColor(color);
+        if (f.has("material")) {
+            primitive.setMaterial(materials.id(f.get("material"), color, f.path("material")));
+        }
+        return primitive;
     }
 }
