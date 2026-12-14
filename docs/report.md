@@ -10,9 +10,6 @@
 授權 LLM 執行它，就能當成「文字轉多媒體」的工具使用，適合產生遊戲素材、建構原型場景。
 
 
-https://github.com/user-attachments/assets/2703af24-650f-41fe-aa04-d260cf9e008b
-
-
 # 使用方式
 
 1. 使用者用口語要 LLM 產生特定物品。
@@ -37,6 +34,11 @@ https://github.com/user-attachments/assets/2703af24-650f-41fe-aa04-d260cf9e008b
     ```
 
     <img src="images/cardboard_boxes_edited.png" width="720" alt="the top box opened">
+
+# 展示場景
+
+https://github.com/user-attachments/assets/2703af24-650f-41fe-aa04-d260cf9e008b
+
 
 # 運作方式
 
