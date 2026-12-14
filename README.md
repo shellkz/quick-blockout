@@ -83,7 +83,8 @@ Relative paths in the arguments are resolved from the current directory.
    `java -jar C:/path/to/app-all.jar explain`
 2. Write the model as a JSON file in its own folder, named after the model, such as
    `dumpster/dumpster.json`. build writes next to it: `sprites/<name>_yaw045_pitch030.png`
-   and so on for sprites, `<name>.obj` for a mesh. Keep the JSON there so it can be
+   and so on for sprites (plus `<name>_meta.json`, and normal or material maps when
+   they are turned on), `<name>.obj` for a mesh. Keep the JSON there so it can be
    edited and rebuilt later.
 3. Build:
    - sprites: `java -jar C:/path/to/app-all.jar build sprite <model.json> --preview <temp>/<name>_preview.png`
@@ -91,9 +92,10 @@ Relative paths in the arguments are resolved from the current directory.
    - `<temp>` is your own scratch folder (such as a scratchpad), or else the system
      temp folder. Keep previews out of the game project, so the engine does not
      import them.
-   - Other options, such as `--sheet` for a sprite sheet or `--ppu`, are listed with what
-     they do in the COMMANDS section of `explain`; use them as it says. When build prints
-     something for the user (a frame order, an anchor pixel), pass it on.
+   - Other options, such as `--sheet` for a sprite sheet, `--ppu`, or `--normal` and
+     `--unlit` for an engine with its own lighting, are listed with what they do in the
+     COMMANDS section of `explain`; use them as it says. When build prints something
+     for the user (a frame order, an anchor pixel), pass it on.
 4. If the exit code is not 0, read the error: it starts with the JSON path of the problem
    (for example `solid.union[2].cylinder.radius`). Fix that spot and build again.
    Exit code 1 means an invalid model file, 2 a wrong command line.
