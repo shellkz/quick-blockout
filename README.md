@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/46eae5eb-1b30-4b3c-8176-78e3a03461ae
 
 放在 `~/.claude/skills/quick-blockout/SKILL.md`（Windows：`C:\Users\<你>\.claude\skills\quick-blockout\SKILL.md`）。
 
-> ⚠️ 把範例中的 `C:/path/to/app-all.jar` 全部改成你自己放 jar 的路徑（建議用絕對路徑，斜線用 `/`）。
+> ⚠️ 把範例中的 `C:/path/to/quick-blockout.jar` 全部改成你自己放 jar 的路徑（建議用絕對路徑，斜線用 `/`）。
 
 ````markdown
 ---
@@ -72,7 +72,7 @@ description: Build simple 3D blockout models (props, vehicles, buildings, charac
 A command-line tool (Java 21 fat jar). Run it as:
 
 ```
-java -jar C:/path/to/app-all.jar <command>
+java -jar C:/path/to/quick-blockout.jar <command>
 ```
 
 Relative paths in the arguments are resolved from the current directory.
@@ -80,15 +80,15 @@ Relative paths in the arguments are resolved from the current directory.
 ## Steps
 
 1. Run `explain` first, once per conversation, and follow its rules and examples:
-   `java -jar C:/path/to/app-all.jar explain`
+   `java -jar C:/path/to/quick-blockout.jar explain`
 2. Write the model as a JSON file in its own folder, named after the model, such as
    `dumpster/dumpster.json`. build writes next to it: `sprites/<name>_yaw045_pitch030.png`
    and so on for sprites (plus `<name>_meta.json`, and normal or material maps when
    they are turned on), `<name>.obj` for a mesh. Keep the JSON there so it can be
    edited and rebuilt later.
 3. Build:
-   - sprites: `java -jar C:/path/to/app-all.jar build sprite <model.json> --preview <temp>/<name>_preview.png`
-   - mesh: `java -jar C:/path/to/app-all.jar build obj <model.json> --preview <temp>/<name>_preview.png`
+   - sprites: `java -jar C:/path/to/quick-blockout.jar build sprite <model.json> --preview <temp>/<name>_preview.png`
+   - mesh: `java -jar C:/path/to/quick-blockout.jar build obj <model.json> --preview <temp>/<name>_preview.png`
    - `<temp>` is your own scratch folder (such as a scratchpad), or else the system
      temp folder. Keep previews out of the game project, so the engine does not
      import them.

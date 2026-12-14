@@ -33,6 +33,11 @@ application {
     applicationName = "quick-blockout"
 }
 
+// The fat jar: build/libs/quick-blockout.jar (instead of the default app-all.jar).
+tasks.shadowJar {
+    archiveFileName = "quick-blockout.jar"
+}
+
 // "gradlew run" builds the demo models; "gradlew run --args=..." runs any command.
 tasks.named<JavaExec>("run") {
     args("demo")
